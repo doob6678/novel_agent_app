@@ -7,6 +7,7 @@ import '../core/domain.dart';
 import '../core/novel_agent_controller.dart';
 
 enum _MessageAction { edit, rewind, regenerate }
+enum _ParticipantKind { user, character }
 
 class NovelAgentApp extends StatelessWidget {
   const NovelAgentApp({super.key, required this.controller});
@@ -359,6 +360,56 @@ class _Composer extends StatelessWidget {
                 icon: const Icon(Icons.add_photo_alternate_outlined),
                 onPressed: controller.isLoading ? null : onPickImage,
               ),
+              Builder(
+                builder: (buttonContext) {
+                  return TextButton.icon(
+                    key: const ValueKey('speaker-switcher'),
+                    onPressed: () async {
+                      final selected = await showModalBottomSheet<String>(
+                        context: buttonContext,
+                        showDragHandle: true,
+                        builder: (context) => SafeArea(
+                          child: ListView(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                            children: [
+                              ListTile(
+                                leading: const Icon(Icons.person_outline),
+                                title: Text('${controller.userProfile.name}（我自己）'),
+                                onTap: () => Navigator.of(context).pop('__user__'),
+                              ),
+                              for (final item in controller.characters)
+                                ListTile(
+                                  leading: _Avatar(path: item.avatarPath, label: item.name, size: 32),
+                                  title: Text(item.name),
+                                  subtitle: Text('${item.role} · ${item.visibility.label}'),
+                                  onTap: () => Navigator.of(context).pop(item.id),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                      if (selected == null) {
+                        return;
+                      }
+                      if (selected == '__user__') {
+                        controller.selectActiveCharacter(null);
+                      } else {
+                        controller.selectActiveCharacter(selected);
+                      }
+                    },
+                    icon: const Icon(Icons.switch_account),
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 96),
+                      child: Text(
+                        controller.activeCharacter?.name ?? controller.userProfile.name,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(width: 4),
               Expanded(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 96),
@@ -429,7 +480,18 @@ class _MessageBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isUser) ...[
-            _Avatar(path: avatarPath, label: name, size: 32),
+            _Avatar(
+              path: avatarPath,
+              label: name,
+              size: 32,
+              tooltip: '打开角色信息',
+              onTap: () => _openParticipantDialog(
+                context,
+                controller: controller,
+                kind: _ParticipantKind.character,
+                character: character,
+              ),
+            ),
             const SizedBox(width: 8),
           ],
           Flexible(
@@ -501,7 +563,17 @@ class _MessageBubble extends StatelessWidget {
           ),
           if (isUser) ...[
             const SizedBox(width: 8),
-            _Avatar(path: avatarPath, label: name, size: 32),
+            _Avatar(
+              path: avatarPath,
+              label: name,
+              size: 32,
+              tooltip: '打开用户信息',
+              onTap: () => _openParticipantDialog(
+                context,
+                controller: controller,
+                kind: _ParticipantKind.user,
+              ),
+            ),
           ],
         ],
       ),
@@ -521,6 +593,7 @@ class _WorldPanel extends StatefulWidget {
 class _WorldPanelState extends State<_WorldPanel> {
   late final TextEditingController _title;
   late final TextEditingController _summary;
+  late final TextEditingController _naturalBackground;
   late final TextEditingController _scene;
   late final TextEditingController _rules;
 
@@ -530,6 +603,7 @@ class _WorldPanelState extends State<_WorldPanel> {
     final world = widget.controller.world;
     _title = TextEditingController(text: world.title);
     _summary = TextEditingController(text: world.summary);
+    _naturalBackground = TextEditingController(text: world.narrativeBackground);
     _scene = TextEditingController(text: world.currentScene);
     _rules = TextEditingController(text: world.rules.join('\n'));
   }
@@ -538,6 +612,7 @@ class _WorldPanelState extends State<_WorldPanel> {
   void dispose() {
     _title.dispose();
     _summary.dispose();
+    _naturalBackground.dispose();
     _scene.dispose();
     _rules.dispose();
     super.dispose();
@@ -551,6 +626,8 @@ class _WorldPanelState extends State<_WorldPanel> {
         const SizedBox(height: 10),
         TextField(controller: _summary, maxLines: 4, decoration: const InputDecoration(labelText: '世界摘要')),
         const SizedBox(height: 10),
+        TextField(controller: _naturalBackground, maxLines: 4, decoration: const InputDecoration(labelText: '自然背景')),
+        const SizedBox(height: 10),
         TextField(controller: _scene, maxLines: 3, decoration: const InputDecoration(labelText: '当前场景')),
         const SizedBox(height: 10),
         TextField(controller: _rules, maxLines: 5, decoration: const InputDecoration(labelText: '硬规则，每行一条')),
@@ -561,6 +638,7 @@ class _WorldPanelState extends State<_WorldPanel> {
               widget.controller.world.copyWith(
                 title: _title.text.trim(),
                 summary: _summary.text.trim(),
+                narrativeBackground: _naturalBackground.text.trim(),
                 currentScene: _scene.text.trim(),
                 rules: _rules.text.split('\n').map((line) => line.trim()).where((line) => line.isNotEmpty).toList(),
               ),
@@ -592,6 +670,9 @@ class _CharactersPanelState extends State<_CharactersPanel> {
   final _status = TextEditingController();
   late final TextEditingController _userName;
   late final TextEditingController _userPersona;
+  late final TextEditingController _userStatus;
+  late final TextEditingController _userAssets;
+  late final TextEditingController _userBackground;
   CharacterVisibility _visibility = CharacterVisibility.limited;
 
   @override
@@ -599,6 +680,9 @@ class _CharactersPanelState extends State<_CharactersPanel> {
     super.initState();
     _userName = TextEditingController(text: widget.controller.userProfile.name);
     _userPersona = TextEditingController(text: widget.controller.userProfile.persona);
+    _userStatus = TextEditingController(text: widget.controller.userProfile.status);
+    _userAssets = TextEditingController(text: widget.controller.userProfile.assets);
+    _userBackground = TextEditingController(text: widget.controller.userProfile.background);
   }
 
   @override
@@ -610,6 +694,9 @@ class _CharactersPanelState extends State<_CharactersPanel> {
     _status.dispose();
     _userName.dispose();
     _userPersona.dispose();
+    _userStatus.dispose();
+    _userAssets.dispose();
+    _userBackground.dispose();
     super.dispose();
   }
 
@@ -642,10 +729,22 @@ class _CharactersPanelState extends State<_CharactersPanel> {
         const SizedBox(height: 8),
         TextField(controller: _userPersona, maxLines: 3, decoration: const InputDecoration(labelText: '用户人设')),
         const SizedBox(height: 8),
+        TextField(controller: _userStatus, maxLines: 2, decoration: const InputDecoration(labelText: '用户当前状态')),
+        const SizedBox(height: 8),
+        TextField(controller: _userAssets, maxLines: 2, decoration: const InputDecoration(labelText: '用户资产/持有物')),
+        const SizedBox(height: 8),
+        TextField(controller: _userBackground, maxLines: 3, decoration: const InputDecoration(labelText: '用户自然背景')),
+        const SizedBox(height: 8),
         FilledButton.icon(
           onPressed: () async {
             await controller.updateUserProfile(
-              controller.userProfile.copyWith(name: _userName.text.trim(), persona: _userPersona.text.trim()),
+              controller.userProfile.copyWith(
+                name: _userName.text.trim(),
+                persona: _userPersona.text.trim(),
+                status: _userStatus.text.trim(),
+                assets: _userAssets.text.trim(),
+                background: _userBackground.text.trim(),
+              ),
             );
           },
           icon: const Icon(Icons.save_outlined),
@@ -1066,23 +1165,34 @@ class _SheetList extends StatelessWidget {
 }
 
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.path, required this.label, required this.size});
+  const _Avatar({required this.path, required this.label, required this.size, this.onTap, this.tooltip});
 
   final String path;
   final String label;
   final double size;
+  final VoidCallback? onTap;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
     final initial = label.trim().isEmpty ? '?' : label.trim().characters.first;
     final file = path.isEmpty ? null : File(path);
     final exists = file != null && file.existsSync();
-    return CircleAvatar(
+    final avatar = CircleAvatar(
       radius: size / 2,
       backgroundColor: Theme.of(context).colorScheme.primaryContainer,
       backgroundImage: exists ? FileImage(file) : null,
       child: exists ? null : Text(initial, style: TextStyle(fontSize: size * 0.34, fontWeight: FontWeight.w700)),
     );
+    final child = onTap == null ? avatar : InkWell(
+      customBorder: const CircleBorder(),
+      onTap: onTap,
+      child: avatar,
+    );
+    if (tooltip == null) {
+      return child;
+    }
+    return Tooltip(message: tooltip!, child: child);
   }
 }
 
@@ -1092,6 +1202,199 @@ Decoration _panelDecoration(BuildContext context) {
     borderRadius: BorderRadius.circular(8),
     border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
   );
+}
+
+Future<void> _openParticipantDialog(
+  BuildContext context, {
+  required NovelAgentController controller,
+  required _ParticipantKind kind,
+  CharacterCard? character,
+}) async {
+  if (kind == _ParticipantKind.character && character == null) {
+    return;
+  }
+  final picker = ImagePicker();
+  final user = controller.userProfile;
+  final nameController = TextEditingController(text: kind == _ParticipantKind.user ? user.name : character!.name);
+  final personaOrRoleController =
+      TextEditingController(text: kind == _ParticipantKind.user ? user.persona : character!.role);
+  final statusController = TextEditingController(text: kind == _ParticipantKind.user ? user.status : character!.status);
+  final assetsOrVoiceController =
+      TextEditingController(text: kind == _ParticipantKind.user ? user.assets : character!.voice);
+  final backgroundOrGoalController =
+      TextEditingController(text: kind == _ParticipantKind.user ? user.background : character!.goal);
+  var avatarPath = kind == _ParticipantKind.user ? user.avatarPath : character!.avatarPath;
+  var visibility = character?.visibility ?? CharacterVisibility.limited;
+
+  Future<void> save({required bool selectSpeaker}) async {
+    if (kind == _ParticipantKind.user) {
+      await controller.updateUserProfile(
+        controller.userProfile.copyWith(
+          name: nameController.text.trim(),
+          persona: personaOrRoleController.text.trim(),
+          status: statusController.text.trim(),
+          assets: assetsOrVoiceController.text.trim(),
+          background: backgroundOrGoalController.text.trim(),
+          avatarPath: avatarPath,
+        ),
+      );
+      if (selectSpeaker) {
+        controller.selectActiveCharacter(null);
+      }
+      return;
+    }
+
+    final next = character!.copyWith(
+      name: nameController.text.trim(),
+      role: personaOrRoleController.text.trim(),
+      status: statusController.text.trim(),
+      voice: assetsOrVoiceController.text.trim(),
+      goal: backgroundOrGoalController.text.trim(),
+      avatarPath: avatarPath,
+      visibility: visibility,
+    );
+    await controller.updateCharacters([
+      for (final item in controller.characters)
+        if (item.id == next.id) next else item,
+    ]);
+    if (selectSpeaker) {
+      controller.selectActiveCharacter(next.id);
+    }
+  }
+
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      return Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 36),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 560,
+            maxHeight: MediaQuery.of(dialogContext).size.height * 0.82,
+          ),
+          child: StatefulBuilder(
+            builder: (context, setModalState) {
+              return Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            kind == _ParticipantKind.user ? '用户信息' : '角色信息',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '关闭',
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        _Avatar(path: avatarPath, label: nameController.text, size: 56),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final picked = await picker.pickImage(source: ImageSource.gallery);
+                              if (picked == null) return;
+                              setModalState(() => avatarPath = picked.path);
+                            },
+                            icon: const Icon(Icons.image_outlined),
+                            label: const Text('更换头像'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          TextField(controller: nameController, decoration: const InputDecoration(labelText: '名字')),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: personaOrRoleController,
+                            maxLines: 3,
+                            decoration: InputDecoration(labelText: kind == _ParticipantKind.user ? '用户人设' : '角色身份'),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: statusController,
+                            maxLines: 3,
+                            decoration: InputDecoration(labelText: kind == _ParticipantKind.user ? '当前状态' : '角色状态'),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: assetsOrVoiceController,
+                            maxLines: 3,
+                            decoration: InputDecoration(labelText: kind == _ParticipantKind.user ? '资产/持有物' : '语气'),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: backgroundOrGoalController,
+                            maxLines: 4,
+                            decoration: InputDecoration(labelText: kind == _ParticipantKind.user ? '自然背景' : '目标'),
+                          ),
+                          if (kind == _ParticipantKind.character) ...[
+                            const SizedBox(height: 10),
+                            SegmentedButton<CharacterVisibility>(
+                              segments: [
+                                for (final value in CharacterVisibility.values)
+                                  ButtonSegment(value: value, label: Text(value.label)),
+                              ],
+                              selected: {visibility},
+                              onSelectionChanged: (value) => setModalState(() => visibility = value.single),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              await save(selectSpeaker: false);
+                              if (context.mounted) Navigator.of(context).pop();
+                            },
+                            icon: const Icon(Icons.save_outlined),
+                            label: const Text('只保存'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () async {
+                              await save(selectSpeaker: true);
+                              if (context.mounted) Navigator.of(context).pop();
+                            },
+                            icon: const Icon(Icons.record_voice_over_outlined),
+                            label: Text(kind == _ParticipantKind.user ? '设为我发言' : '设为角色'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    },
+  );
+
+  nameController.dispose();
+  personaOrRoleController.dispose();
+  statusController.dispose();
+  assetsOrVoiceController.dispose();
+  backgroundOrGoalController.dispose();
 }
 
 Future<String?> _askName(BuildContext context, {required String title, required String hint}) {

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -70,12 +72,15 @@ class NovelAgentController extends ChangeNotifier {
   List<MemoryItem> get memories => _memories;
   String? get activeCharacterId => _activeCharacterId;
   CharacterCard? get activeCharacter {
+    if (_activeCharacterId == null) {
+      return null;
+    }
     for (final character in _characters) {
       if (character.id == _activeCharacterId) {
         return character;
       }
     }
-    return _characters.isEmpty ? null : _characters.first;
+    return null;
   }
 
   ChatUsage get lastUsage => _lastUsage;
@@ -182,8 +187,8 @@ class NovelAgentController extends ChangeNotifier {
   }
 
   void selectActiveCharacter(String? characterId) {
-    _activeCharacterId = characterId;
-    _updateCurrentSandbox((sandbox) => sandbox.copyWith(activeCharacterId: characterId));
+    _activeCharacterId = _characters.any((character) => character.id == characterId) ? characterId : null;
+    _updateCurrentSandbox((sandbox) => sandbox.copyWith(activeCharacterId: _activeCharacterId));
     _repository.saveSandboxes(_sandboxes);
     notifyListeners();
   }
@@ -525,10 +530,11 @@ class NovelAgentController extends ChangeNotifier {
     }
     final keptMessages = _messages.skip(splitIndex).toList();
     final rawText = compressedMessages.map(_formatForSummary).join('\n');
-    final summaryText = await _summarizeText(rawText);
+    final digest = await _buildCompressionDigest(rawText);
+    _applyCompressionDigest(digest);
     final summaryMemory = MemoryItem(
       id: _uuid.v4(),
-      text: summaryText,
+      text: digest.memorySummary,
       target: activeCharacter == null ? MemoryTarget.plot : MemoryTarget.character,
       targetId: activeCharacter?.id,
       status: MemoryStatus.approved,
@@ -546,7 +552,7 @@ class NovelAgentController extends ChangeNotifier {
             if (conversation.id == _currentConversationId)
               conversation.copyWith(
                 messages: keptMessages,
-                summary: summaryText,
+                summary: digest.memorySummary,
                 compressedAt: DateTime.now(),
                 updatedAt: DateTime.now(),
               )
@@ -557,6 +563,9 @@ class NovelAgentController extends ChangeNotifier {
     );
     _recalculateEstimatedContextTokens();
     await _repository.saveMemories(_memories);
+    await _repository.saveWorldBible(_world);
+    await _repository.saveUserProfile(_userProfile);
+    await _repository.saveCharacters(_characters);
     await _repository.saveSandboxes(_sandboxes);
     notifyListeners();
   }
@@ -567,8 +576,14 @@ class NovelAgentController extends ChangeNotifier {
     }
   }
 
-  Future<String> _summarizeText(String rawText) async {
-    final fallback = '自动总结：${rawText.length > 900 ? '${rawText.substring(0, 900)}...' : rawText}';
+  Future<_CompressionDigest> _buildCompressionDigest(String rawText) async {
+    final fallback = _CompressionDigest.fallback(
+      rawText: rawText,
+      world: _world,
+      userProfile: _userProfile,
+      activeCharacter: activeCharacter,
+      characters: _characters,
+    );
     if (!_config.hasApiKey || rawText.trim().isEmpty) {
       return fallback;
     }
@@ -578,17 +593,70 @@ class NovelAgentController extends ChangeNotifier {
         config: summaryConfig,
         pack: PromptPack(
           systemPrompt: [
-            '你是小说 Agent 的长期记忆压缩器。',
-            '把对话压缩为可用于后续剧情的一段结构化中文记忆。',
-            '必须保留：人物状态、世界规则、任务、资产、死亡/损失、阵营关系、未解决悬念。',
+            '你是小说 Agent 的长期记忆压缩器和状态同步器。',
+            '请只输出 JSON，不要 Markdown，不要解释。',
+            'JSON 字段：memorySummary, worldSummary, currentScene, naturalBackground, userStatus, userAssets, userBackground, activeCharacterStatus, characterStatuses。',
+            'characterStatuses 是对象，key 是角色 id，value 是该角色最新状态。',
+            '必须保留：人物状态、用户体质/财富/持有物、世界规则、任务、资产、死亡/损失、阵营关系、未解决悬念。',
           ].join('\n'),
-          messages: [ChatMessage(role: ChatRole.user, content: rawText)],
+          messages: [
+            ChatMessage(
+              role: ChatRole.user,
+              content: jsonEncode({
+                'world': _world.toJson(),
+                'userProfile': _userProfile.toJson(),
+                'characters': _characters.map((character) => character.toJson()).toList(),
+                'activeCharacterId': activeCharacter?.id,
+                'conversation': rawText,
+              }),
+            ),
+          ],
         ),
       );
-      return '自动总结：${result.content.trim()}';
+      return _CompressionDigest.fromModelText(result.content, fallback);
     } catch (_) {
       return fallback;
     }
+  }
+
+  void _applyCompressionDigest(_CompressionDigest digest) {
+    if (digest.worldSummary.isNotEmpty ||
+        digest.currentScene.isNotEmpty ||
+        digest.naturalBackground.isNotEmpty) {
+      _world = _world.copyWith(
+        summary: digest.worldSummary.isEmpty ? null : digest.worldSummary,
+        currentScene: digest.currentScene.isEmpty ? null : digest.currentScene,
+        narrativeBackground: digest.naturalBackground.isEmpty ? null : digest.naturalBackground,
+      );
+    }
+
+    if (digest.userStatus.isNotEmpty || digest.userAssets.isNotEmpty || digest.userBackground.isNotEmpty) {
+      _userProfile = _userProfile.copyWith(
+        status: digest.userStatus.isEmpty ? null : digest.userStatus,
+        assets: digest.userAssets.isEmpty ? null : digest.userAssets,
+        background: digest.userBackground.isEmpty ? null : digest.userBackground,
+      );
+    }
+
+    if (digest.characterStatuses.isNotEmpty || digest.activeCharacterStatus.isNotEmpty) {
+      _characters = [
+        for (final character in _characters)
+          if (digest.characterStatuses[character.id]?.trim().isNotEmpty ?? false)
+            character.copyWith(status: digest.characterStatuses[character.id]!.trim())
+          else if (character.id == activeCharacter?.id && digest.activeCharacterStatus.isNotEmpty)
+            character.copyWith(status: digest.activeCharacterStatus)
+          else
+            character,
+      ];
+    }
+
+    _updateCurrentSandbox(
+      (sandbox) => sandbox.copyWith(
+        world: _world,
+        userProfile: _userProfile,
+        characters: _characters,
+      ),
+    );
   }
 
   String _formatForSummary(ChatMessage message) {
@@ -638,7 +706,9 @@ class NovelAgentController extends ChangeNotifier {
     _world = sandbox.world;
     _characters = sandbox.characters;
     _memories = sandbox.memories;
-    _activeCharacterId = sandbox.activeCharacterId ?? (_characters.isEmpty ? null : _characters.first.id);
+    _activeCharacterId = _characters.any((character) => character.id == sandbox.activeCharacterId)
+        ? sandbox.activeCharacterId
+        : null;
     _currentConversationId = sandbox.activeConversationId;
     if (_currentConversationId == null ||
         !sandbox.conversations.any((conversation) => conversation.id == _currentConversationId)) {
@@ -716,4 +786,155 @@ extension on ChatUsage {
       estimated: true,
     );
   }
+}
+
+class _CompressionDigest {
+  const _CompressionDigest({
+    required this.memorySummary,
+    required this.worldSummary,
+    required this.currentScene,
+    required this.naturalBackground,
+    required this.userStatus,
+    required this.userAssets,
+    required this.userBackground,
+    required this.activeCharacterStatus,
+    required this.characterStatuses,
+  });
+
+  final String memorySummary;
+  final String worldSummary;
+  final String currentScene;
+  final String naturalBackground;
+  final String userStatus;
+  final String userAssets;
+  final String userBackground;
+  final String activeCharacterStatus;
+  final Map<String, String> characterStatuses;
+
+  factory _CompressionDigest.fallback({
+    required String rawText,
+    required WorldBible world,
+    required UserProfile userProfile,
+    required CharacterCard? activeCharacter,
+    required List<CharacterCard> characters,
+  }) {
+    final summary = '自动总结：${rawText.length > 900 ? '${rawText.substring(0, 900)}...' : rawText}';
+    final characterStatuses = <String, String>{
+      for (final character in characters)
+        if (character.status.trim().isNotEmpty) character.id: character.status.trim(),
+    };
+    return _CompressionDigest(
+      memorySummary: summary,
+      worldSummary: world.summary,
+      currentScene: world.currentScene,
+      naturalBackground: _composeNaturalBackground(
+        world: world,
+        userProfile: userProfile,
+        activeCharacter: activeCharacter,
+        characters: characters,
+      ),
+      userStatus: userProfile.status,
+      userAssets: userProfile.assets,
+      userBackground: userProfile.background,
+      activeCharacterStatus: activeCharacter?.status ?? '',
+      characterStatuses: characterStatuses,
+    );
+  }
+
+  factory _CompressionDigest.fromModelText(String text, _CompressionDigest fallback) {
+    try {
+      final parsed = jsonDecode(_extractJson(text)) as Map<String, dynamic>;
+      return _CompressionDigest(
+        memorySummary: _readString(parsed, 'memorySummary', fallback.memorySummary),
+        worldSummary: _readString(parsed, 'worldSummary', fallback.worldSummary),
+        currentScene: _readString(parsed, 'currentScene', fallback.currentScene),
+        naturalBackground: _readString(parsed, 'naturalBackground', fallback.naturalBackground),
+        userStatus: _readString(parsed, 'userStatus', fallback.userStatus),
+        userAssets: _readString(parsed, 'userAssets', fallback.userAssets),
+        userBackground: _readString(parsed, 'userBackground', fallback.userBackground),
+        activeCharacterStatus: _readString(parsed, 'activeCharacterStatus', fallback.activeCharacterStatus),
+        characterStatuses: _readStringMap(parsed['characterStatuses']) ?? fallback.characterStatuses,
+      );
+    } catch (_) {
+      final trimmed = text.trim();
+      if (trimmed.isEmpty) {
+        return fallback;
+      }
+      return fallback.copyWith(
+        memorySummary: trimmed.startsWith('自动总结') ? trimmed : '自动总结：$trimmed',
+      );
+    }
+  }
+
+  _CompressionDigest copyWith({
+    String? memorySummary,
+    String? worldSummary,
+    String? currentScene,
+    String? naturalBackground,
+    String? userStatus,
+    String? userAssets,
+    String? userBackground,
+    String? activeCharacterStatus,
+    Map<String, String>? characterStatuses,
+  }) {
+    return _CompressionDigest(
+      memorySummary: memorySummary ?? this.memorySummary,
+      worldSummary: worldSummary ?? this.worldSummary,
+      currentScene: currentScene ?? this.currentScene,
+      naturalBackground: naturalBackground ?? this.naturalBackground,
+      userStatus: userStatus ?? this.userStatus,
+      userAssets: userAssets ?? this.userAssets,
+      userBackground: userBackground ?? this.userBackground,
+      activeCharacterStatus: activeCharacterStatus ?? this.activeCharacterStatus,
+      characterStatuses: characterStatuses ?? this.characterStatuses,
+    );
+  }
+
+  static String _extractJson(String text) {
+    final trimmed = text.trim();
+    final start = trimmed.indexOf('{');
+    final end = trimmed.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      return trimmed.substring(start, end + 1);
+    }
+    return trimmed;
+  }
+
+  static String _readString(Map<String, dynamic> parsed, String key, String fallback) {
+    final value = parsed[key];
+    if (value is String && value.trim().isNotEmpty) {
+      return value.trim();
+    }
+    return fallback;
+  }
+
+  static Map<String, String>? _readStringMap(Object? value) {
+    if (value is! Map) {
+      return null;
+    }
+    return {
+      for (final entry in value.entries)
+        if (entry.key is String && entry.value is String && (entry.value as String).trim().isNotEmpty)
+          entry.key as String: (entry.value as String).trim(),
+    };
+  }
+}
+
+String _composeNaturalBackground({
+  required WorldBible world,
+  required UserProfile userProfile,
+  required CharacterCard? activeCharacter,
+  required List<CharacterCard> characters,
+}) {
+  final parts = <String>[
+    if (world.summary.trim().isNotEmpty) world.summary.trim(),
+    if (world.currentScene.trim().isNotEmpty) world.currentScene.trim(),
+    if (userProfile.persona.trim().isNotEmpty) '用户人设：${userProfile.persona.trim()}',
+    if (userProfile.status.trim().isNotEmpty) '用户状态：${userProfile.status.trim()}',
+    if (userProfile.assets.trim().isNotEmpty) '用户资产：${userProfile.assets.trim()}',
+    if (activeCharacter?.name.trim().isNotEmpty ?? false) '当前角色：${activeCharacter!.name}（${activeCharacter.status.trim()}）',
+    if (characters.isNotEmpty)
+      '角色：${characters.take(4).map((character) => '${character.name}=${character.status}').join('；')}',
+  ];
+  return parts.join('｜');
 }

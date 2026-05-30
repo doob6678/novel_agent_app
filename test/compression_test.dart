@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -46,6 +48,63 @@ void main() {
     expect(controller.messages.length, lessThan(16));
     expect(controller.currentConversation.summary, contains('自动总结'));
     expect(repository.sandboxes.single.conversations.single.messages.length, controller.messages.length);
+  });
+
+  test('compression updates world background, user state, assets, and character status', () async {
+    final repository = FakeNovelAgentRepository();
+    final digest = jsonEncode({
+      'memorySummary': '自动总结：用户获得三枚银币，林鸦受伤但确认黑塔线索。',
+      'worldSummary': '雾都边境进入黑塔调查阶段。',
+      'currentScene': '黑塔下的雨夜。',
+      'naturalBackground': '煤雾、旧神遗迹和边境哨兵传闻交织。',
+      'userStatus': '扮演边境士兵，体质偏敏捷，左臂擦伤。',
+      'userAssets': '三枚银币、一把短刀、半袋干粮。',
+      'userBackground': '从外城巡逻队调入黑塔案。',
+      'activeCharacterStatus': '林鸦确认黑塔线索，脸色发白，仍保持侦探身份。',
+      'characterStatuses': {'c1': '林鸦确认黑塔线索，脸色发白。'},
+    });
+    final controller = NovelAgentController(
+      repository: repository,
+      client: OpenAiChatClient(
+        httpClient: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'content': digest},
+                },
+              ],
+            }),
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }),
+      ),
+      promptCompiler: const PromptCompiler(),
+      memoryExtractor: MemoryExtractor(),
+      initialConfig: const ProviderConfig(
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'test-key',
+        model: 'gpt-5.5',
+        stream: false,
+      ),
+    );
+    await controller.load();
+
+    for (var i = 0; i < 8; i++) {
+      await controller.sendLocalMessage('第 $i 轮：用户获得银币，林鸦发现黑塔线索。');
+    }
+
+    await controller.compressConversation(force: true);
+
+    expect(controller.world.summary, contains('黑塔调查'));
+    expect(controller.world.currentScene, '黑塔下的雨夜。');
+    expect(controller.world.narrativeBackground, contains('煤雾'));
+    expect(controller.userProfile.status, contains('边境士兵'));
+    expect(controller.userProfile.assets, contains('三枚银币'));
+    expect(controller.userProfile.background, contains('外城巡逻队'));
+    expect(controller.characters.single.status, contains('黑塔线索'));
+    expect(controller.memories.last.text, contains('用户获得三枚银币'));
   });
 
   test('threshold compression triggers when conversation estimate crosses configured limit', () async {

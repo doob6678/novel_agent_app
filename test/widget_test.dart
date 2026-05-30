@@ -25,6 +25,7 @@ void main() {
         baseUrl: ProviderConfig.defaultBaseUrl,
         apiKey: 'test-key',
         model: ProviderConfig.defaultModel,
+        stream: false,
       ),
     );
   }
@@ -65,6 +66,7 @@ void main() {
         baseUrl: ProviderConfig.defaultBaseUrl,
         apiKey: 'test-key',
         model: ProviderConfig.defaultModel,
+        stream: false,
       ),
     );
     await controller.load();
@@ -80,5 +82,40 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.dark);
+  });
+
+  testWidgets('composer can switch speaker between sandbox character and user', (tester) async {
+    final controller = buildController();
+    await controller.load();
+
+    await tester.pumpWidget(NovelAgentApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(controller.activeCharacter?.name, '林鸦');
+    await tester.tap(find.byKey(const ValueKey('speaker-switcher')));
+    await tester.pumpAndSettle();
+    expect(find.text('我（我自己）'), findsOneWidget);
+
+    await tester.tap(find.text('我（我自己）'));
+    await tester.pumpAndSettle();
+
+    expect(controller.activeCharacter, isNull);
+    expect(find.text('我'), findsOneWidget);
+  });
+
+  testWidgets('tapping a message avatar opens a centered editable user dialog', (tester) async {
+    final controller = buildController();
+    await controller.load();
+    await controller.sendLocalMessage('用户消息');
+
+    await tester.pumpWidget(NovelAgentApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('打开用户信息'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('用户信息'), findsOneWidget);
+    expect(find.text('只保存'), findsOneWidget);
+    expect(find.text('设为我发言'), findsOneWidget);
   });
 }

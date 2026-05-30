@@ -104,21 +104,33 @@ class UserProfile {
   const UserProfile({
     this.name = '我',
     this.persona = '',
+    this.status = '',
+    this.assets = '',
+    this.background = '',
     this.avatarPath = '',
   });
 
   final String name;
   final String persona;
+  final String status;
+  final String assets;
+  final String background;
   final String avatarPath;
 
   UserProfile copyWith({
     String? name,
     String? persona,
+    String? status,
+    String? assets,
+    String? background,
     String? avatarPath,
   }) {
     return UserProfile(
       name: name ?? this.name,
       persona: persona ?? this.persona,
+      status: status ?? this.status,
+      assets: assets ?? this.assets,
+      background: background ?? this.background,
       avatarPath: avatarPath ?? this.avatarPath,
     );
   }
@@ -127,6 +139,9 @@ class UserProfile {
     return {
       'name': name,
       'persona': persona,
+      'status': status,
+      'assets': assets,
+      'background': background,
       'avatarPath': avatarPath,
     };
   }
@@ -135,6 +150,9 @@ class UserProfile {
     return UserProfile(
       name: json['name'] as String? ?? '我',
       persona: json['persona'] as String? ?? '',
+      status: json['status'] as String? ?? '',
+      assets: json['assets'] as String? ?? '',
+      background: json['background'] as String? ?? '',
       avatarPath: json['avatarPath'] as String? ?? '',
     );
   }
@@ -228,24 +246,28 @@ class WorldBible {
     required this.summary,
     this.rules = const [],
     this.currentScene = '',
+    this.narrativeBackground = '',
   });
 
   final String title;
   final String summary;
   final List<String> rules;
   final String currentScene;
+  final String narrativeBackground;
 
   WorldBible copyWith({
     String? title,
     String? summary,
     List<String>? rules,
     String? currentScene,
+    String? narrativeBackground,
   }) {
     return WorldBible(
       title: title ?? this.title,
       summary: summary ?? this.summary,
       rules: rules ?? this.rules,
       currentScene: currentScene ?? this.currentScene,
+      narrativeBackground: narrativeBackground ?? this.narrativeBackground,
     );
   }
 
@@ -255,6 +277,7 @@ class WorldBible {
       'summary': summary,
       'rules': rules,
       'currentScene': currentScene,
+      'narrativeBackground': narrativeBackground,
     };
   }
 
@@ -264,6 +287,7 @@ class WorldBible {
       summary: json['summary'] as String? ?? '',
       rules: (json['rules'] as List<dynamic>? ?? const []).cast<String>(),
       currentScene: json['currentScene'] as String? ?? '',
+      narrativeBackground: json['narrativeBackground'] as String? ?? '',
     );
   }
 }
