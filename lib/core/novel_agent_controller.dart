@@ -105,7 +105,6 @@ class NovelAgentController extends ChangeNotifier {
     _loadCurrentSandboxState();
     _recalculateEstimatedContextTokens();
     _loaded = true;
-    await _persist();
     notifyListeners();
   }
 

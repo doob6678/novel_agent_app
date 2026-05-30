@@ -48,6 +48,75 @@ void main() {
   );
 
   test(
+    'load restores existing state without rewriting large persisted data',
+    () async {
+      final repository = _CountingRepository();
+      final now = DateTime(2026, 5, 31);
+      repository.sandboxes = [
+        Sandbox(
+          id: 'sandbox-1',
+          name: '已有沙盒',
+          providerConfig: const ProviderConfig(
+            baseUrl: 'https://api.example.com/v1',
+            apiKey: 'test-key',
+            model: 'gpt-5.5',
+          ),
+          userProfile: const UserProfile(name: '我'),
+          world: const WorldBible(title: '已有世界', summary: '已有摘要'),
+          characters: const [
+            CharacterCard(
+              id: 'c1',
+              name: '已有角色',
+              role: '书记官',
+              voice: '简洁',
+              goal: '记账',
+              status: '待命',
+            ),
+          ],
+          memories: const [],
+          conversations: [
+            Conversation(
+              id: 'conversation-1',
+              name: '已有对话',
+              messages: [ChatMessage(role: ChatRole.user, content: '已有大段历史')],
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+          activeConversationId: 'conversation-1',
+          activeCharacterId: 'c1',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ];
+      repository.settings = const AppSettings(activeSandboxId: 'sandbox-1');
+      final controller = NovelAgentController(
+        repository: repository,
+        client: OpenAiChatClient(),
+        promptCompiler: const PromptCompiler(recentMessageLimit: 8),
+        memoryExtractor: MemoryExtractor(),
+        initialConfig: const ProviderConfig(
+          baseUrl: 'https://api.example.com/v1',
+          apiKey: 'test-key',
+          model: 'gpt-5.5',
+        ),
+      );
+
+      await controller.load();
+
+      expect(controller.currentSandbox.name, '已有沙盒');
+      expect(controller.currentConversation.messages.single.content, '已有大段历史');
+      expect(repository.saveAppSettingsCalls, 0);
+      expect(repository.saveSandboxesCalls, 0);
+      expect(repository.saveMessagesCalls, 0);
+      expect(repository.saveMemoriesCalls, 0);
+      expect(repository.saveWorldBibleCalls, 0);
+      expect(repository.saveCharactersCalls, 0);
+      expect(repository.saveUserProfileCalls, 0);
+    },
+  );
+
+  test(
     'editing an earlier user message can rewind and regenerate from that point',
     () async {
       final repository = FakeNovelAgentRepository();
@@ -279,5 +348,57 @@ class _ManualStreamClient extends http.BaseClient {
   void finish() {
     _stream.add(utf8.encode('data: [DONE]\n\n'));
     unawaited(_stream.close());
+  }
+}
+
+class _CountingRepository extends FakeNovelAgentRepository {
+  int saveAppSettingsCalls = 0;
+  int saveSandboxesCalls = 0;
+  int saveMessagesCalls = 0;
+  int saveMemoriesCalls = 0;
+  int saveWorldBibleCalls = 0;
+  int saveCharactersCalls = 0;
+  int saveUserProfileCalls = 0;
+
+  @override
+  Future<void> saveAppSettings(AppSettings value) async {
+    saveAppSettingsCalls++;
+    await super.saveAppSettings(value);
+  }
+
+  @override
+  Future<void> saveSandboxes(List<Sandbox> value) async {
+    saveSandboxesCalls++;
+    await super.saveSandboxes(value);
+  }
+
+  @override
+  Future<void> saveMessages(List<ChatMessage> value) async {
+    saveMessagesCalls++;
+    await super.saveMessages(value);
+  }
+
+  @override
+  Future<void> saveMemories(List<MemoryItem> value) async {
+    saveMemoriesCalls++;
+    await super.saveMemories(value);
+  }
+
+  @override
+  Future<void> saveWorldBible(WorldBible value) async {
+    saveWorldBibleCalls++;
+    await super.saveWorldBible(value);
+  }
+
+  @override
+  Future<void> saveCharacters(List<CharacterCard> value) async {
+    saveCharactersCalls++;
+    await super.saveCharacters(value);
+  }
+
+  @override
+  Future<void> saveUserProfile(UserProfile value) async {
+    saveUserProfileCalls++;
+    await super.saveUserProfile(value);
   }
 }
