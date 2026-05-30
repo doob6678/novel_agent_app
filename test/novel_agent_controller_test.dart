@@ -117,6 +117,68 @@ void main() {
   );
 
   test(
+    'load can skip current conversation hydration so first paint is not blocked',
+    () async {
+      final repository = _CountingRepository();
+      final now = DateTime(2026, 5, 31);
+      repository.settings = const AppSettings(activeSandboxId: 'sandbox-1');
+      repository.sandboxes = [
+        Sandbox(
+          id: 'sandbox-1',
+          name: '已有沙盒',
+          providerConfig: const ProviderConfig(
+            baseUrl: 'https://api.example.com/v1',
+            apiKey: 'test-key',
+            model: 'gpt-5.5',
+          ),
+          userProfile: const UserProfile(name: '我'),
+          world: const WorldBible(title: '已有世界', summary: '已有摘要'),
+          characters: const [],
+          memories: const [],
+          conversations: [
+            Conversation(
+              id: 'conversation-1',
+              name: '已有对话',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+          activeConversationId: 'conversation-1',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ];
+      repository.conversationMessages['sandbox-1::conversation-1'] = const [
+        ChatMessage(role: ChatRole.user, content: '延后加载的大段历史'),
+      ];
+      final controller = NovelAgentController(
+        repository: repository,
+        client: OpenAiChatClient(),
+        promptCompiler: const PromptCompiler(recentMessageLimit: 8),
+        memoryExtractor: MemoryExtractor(),
+        initialConfig: const ProviderConfig(
+          baseUrl: 'https://api.example.com/v1',
+          apiKey: 'test-key',
+          model: 'gpt-5.5',
+        ),
+      );
+
+      await controller.load(hydrateMessages: false);
+
+      expect(controller.isLoaded, isTrue);
+      expect(controller.messagesHydrated, isFalse);
+      expect(controller.messages, isEmpty);
+      expect(repository.loadConversationMessagesCalls, 0);
+
+      await controller.hydrateActiveConversationMessages();
+
+      expect(repository.loadConversationMessagesCalls, 1);
+      expect(controller.messagesHydrated, isTrue);
+      expect(controller.messages.single.content, '延后加载的大段历史');
+    },
+  );
+
+  test(
     'editing an earlier user message can rewind and regenerate from that point',
     () async {
       final repository = FakeNovelAgentRepository();
@@ -428,6 +490,7 @@ class _ManualStreamClient extends http.BaseClient {
 }
 
 class _CountingRepository extends FakeNovelAgentRepository {
+  int loadConversationMessagesCalls = 0;
   int saveAppSettingsCalls = 0;
   int saveSandboxesCalls = 0;
   int saveMessagesCalls = 0;
@@ -435,6 +498,15 @@ class _CountingRepository extends FakeNovelAgentRepository {
   int saveWorldBibleCalls = 0;
   int saveCharactersCalls = 0;
   int saveUserProfileCalls = 0;
+
+  @override
+  Future<List<ChatMessage>> loadConversationMessages(
+    String sandboxId,
+    String conversationId,
+  ) async {
+    loadConversationMessagesCalls++;
+    return super.loadConversationMessages(sandboxId, conversationId);
+  }
 
   @override
   Future<void> saveAppSettings(AppSettings value) async {

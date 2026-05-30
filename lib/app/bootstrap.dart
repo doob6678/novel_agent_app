@@ -28,7 +28,7 @@ class NovelAgentBootstrap {
       memoryExtractor: MemoryExtractor(),
       initialConfig: _initialProviderConfig(),
     );
-    await controller.load();
+    await controller.load(hydrateMessages: false);
     return controller;
   }
 

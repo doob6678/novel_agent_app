@@ -31,7 +31,15 @@ class _NovelAgentBootstrapShellState extends State<NovelAgentBootstrapShell>
     _controllerFuture = NovelAgentBootstrap.createController()
       ..then((controller) {
         _controller = controller;
-        unawaited(controller.recoverInterruptedGeneration());
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) {
+            return;
+          }
+          unawaited(() async {
+            await controller.hydrateActiveConversationMessages();
+            await controller.recoverInterruptedGeneration();
+          }());
+        });
       });
   }
 

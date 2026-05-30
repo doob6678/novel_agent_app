@@ -53,6 +53,7 @@ class NovelAgentController extends ChangeNotifier {
   bool _loaded = false;
   int _generationEpoch = 0;
   bool _isRecoveringPending = false;
+  bool _messagesHydrated = false;
 
   AppThemeMode get themeMode => _settings.themeMode;
   List<Sandbox> get sandboxes => _sandboxes;
@@ -91,8 +92,9 @@ class NovelAgentController extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   bool get isLoaded => _loaded;
+  bool get messagesHydrated => _messagesHydrated;
 
-  Future<void> load() async {
+  Future<void> load({bool hydrateMessages = true}) async {
     _settings = (await _repository.loadAppSettings()) ?? const AppSettings();
     _sandboxes = await _repository.loadSandboxes();
     if (_sandboxes.isEmpty) {
@@ -103,15 +105,26 @@ class NovelAgentController extends ChangeNotifier {
         !_sandboxes.any((sandbox) => sandbox.id == _currentSandboxId)) {
       _currentSandboxId = _sandboxes.first.id;
     }
-    await _loadCurrentSandboxState();
+    await _loadCurrentSandboxState(hydrateMessages: hydrateMessages);
     _recalculateEstimatedContextTokens();
     _loaded = true;
     notifyListeners();
   }
 
+  Future<void> hydrateActiveConversationMessages({bool notify = true}) async {
+    await _hydrateCurrentConversationMessages();
+    _recalculateEstimatedContextTokens();
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
   Future<void> recoverInterruptedGeneration() async {
     if (!_loaded || _isLoading || _isRecoveringPending) {
       return;
+    }
+    if (!_messagesHydrated) {
+      await hydrateActiveConversationMessages();
     }
     final pending = await _repository.loadPendingGeneration();
     if (pending == null) {
@@ -168,6 +181,7 @@ class NovelAgentController extends ChangeNotifier {
     _activeCharacterId = characters.isEmpty ? null : characters.first.id;
     _memories = memories;
     _messages = messages;
+    _messagesHydrated = true;
     final now = DateTime.now();
     final conversation = Conversation(
       id: 'seed-conversation',
@@ -554,6 +568,9 @@ class NovelAgentController extends ChangeNotifier {
     if ((text.isEmpty && imagePaths.isEmpty) || _isLoading) {
       return;
     }
+    if (!_messagesHydrated) {
+      await hydrateActiveConversationMessages(notify: false);
+    }
 
     var priorMessages = List<ChatMessage>.from(_messages);
     final userMessage = ChatMessage(
@@ -610,6 +627,9 @@ class NovelAgentController extends ChangeNotifier {
   }
 
   Future<void> _generateAssistantForUserMessage(ChatMessage userMessage) async {
+    if (!_messagesHydrated) {
+      await hydrateActiveConversationMessages(notify: false);
+    }
     final index = _messages.indexWhere(
       (message) => message.id == userMessage.id,
     );
@@ -1184,7 +1204,7 @@ class NovelAgentController extends ChangeNotifier {
     return TokenEstimator.estimateMessages(_messages).totalTokens;
   }
 
-  Future<void> _loadCurrentSandboxState() async {
+  Future<void> _loadCurrentSandboxState({bool hydrateMessages = true}) async {
     final sandbox = currentSandbox;
     _config = sandbox.providerConfig;
     _userProfile = sandbox.userProfile;
@@ -1209,7 +1229,10 @@ class NovelAgentController extends ChangeNotifier {
     _messages = _currentConversationId == null
         ? const []
         : currentConversation.messages;
-    await _hydrateCurrentConversationMessages();
+    _messagesHydrated = false;
+    if (hydrateMessages) {
+      await _hydrateCurrentConversationMessages();
+    }
   }
 
   Future<void> _hydrateCurrentConversationMessages() async {
@@ -1217,6 +1240,7 @@ class NovelAgentController extends ChangeNotifier {
     final conversationId = _currentConversationId;
     if (sandboxId == null || conversationId == null) {
       _messages = const [];
+      _messagesHydrated = true;
       return;
     }
     final embeddedMessages = currentConversation.messages;
@@ -1229,13 +1253,14 @@ class NovelAgentController extends ChangeNotifier {
     if (useEmbeddedMessages) {
       await _saveCurrentConversationMessages();
     }
+    _messagesHydrated = true;
     _syncCurrentConversation();
   }
 
   Future<void> _saveCurrentConversationMessages() async {
     final sandboxId = _currentSandboxId;
     final conversationId = _currentConversationId;
-    if (sandboxId == null || conversationId == null) {
+    if (!_messagesHydrated || sandboxId == null || conversationId == null) {
       return;
     }
     await _repository.saveConversationMessages(
