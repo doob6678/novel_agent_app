@@ -250,7 +250,6 @@ class _ChatPageState extends State<ChatPage> {
     });
     return Column(
       children: [
-        _SceneBar(controller: controller),
         if (controller.errorMessage != null) _ErrorBanner(message: controller.errorMessage!),
         Expanded(
           child: controller.messages.isEmpty
@@ -302,69 +301,6 @@ class _ChatPageState extends State<ChatPage> {
     setState(_pendingImages.clear);
     await widget.controller.sendMessage(text, imagePaths: images);
   }
-}
-
-class _SceneBar extends StatelessWidget {
-  const _SceneBar({required this.controller});
-
-  final NovelAgentController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final character = controller.activeCharacter;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-      padding: const EdgeInsets.all(10),
-      decoration: _panelDecoration(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _Avatar(path: character?.avatarPath ?? '', label: character?.name ?? 'A', size: 34),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(controller.world.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    Text(
-                      character == null ? '未选择角色' : '${character.name} · ${character.visibility.label}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                  ],
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: '切换发言角色',
-                icon: const Icon(Icons.switch_account),
-                onSelected: controller.selectActiveCharacter,
-                itemBuilder: (context) => [
-                  for (final item in controller.characters) PopupMenuItem(value: item.id, child: Text(item.name)),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              _InfoChip(icon: Icons.token, label: '${controller.estimatedContextTokens} tokens'),
-              _InfoChip(icon: Icons.history, label: _contextLabel(controller.config.contextMessageLimit)),
-              _InfoChip(icon: Icons.memory, label: '${controller.memories.length} 记忆'),
-              _InfoChip(icon: Icons.bolt, label: controller.config.stream ? '流式' : '非流式'),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _contextLabel(int value) => value < 0 ? '无限上下文' : '最近 $value 条';
 }
 
 class _Composer extends StatelessWidget {
@@ -1032,23 +968,6 @@ class _ErrorBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(message, style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
-    );
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  const _InfoChip({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Chip(
-      avatar: Icon(icon, size: 15),
-      label: Text(label),
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 }
