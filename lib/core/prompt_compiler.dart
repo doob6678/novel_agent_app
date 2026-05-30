@@ -24,7 +24,7 @@ class PromptCompiler {
             orElse: () => null,
           );
     final approvedMemories = memories
-        .where((memory) => _isMemoryVisible(memory, activeCharacterId))
+        .where((memory) => _isMemoryVisible(memory, activeCharacter))
         .toList();
     final visibleCharacters = characters.where((character) {
       if (activeCharacterId == null) {
@@ -99,20 +99,22 @@ class PromptCompiler {
     );
   }
 
-  bool _isMemoryVisible(MemoryItem memory, String? activeCharacterId) {
+  bool _isMemoryVisible(MemoryItem memory, CharacterCard? activeCharacter) {
     if (memory.status != MemoryStatus.approved) {
       return false;
     }
     if (memory.target != MemoryTarget.character) {
       return true;
     }
-    return activeCharacterId == null
-        ? false
-        : memory.targetId == activeCharacterId;
+    if (activeCharacter == null) {
+      return false;
+    }
+    return memory.targetId == activeCharacter.id ||
+        activeCharacter.visibleMemoryIds.contains(memory.id);
   }
 
   String _formatCharacter(CharacterCard character) {
-    return '- ${character.name}：${character.role}；目标：${character.goal}；语气：${character.voice}；状态：${character.status}；可见性：${character.visibility.label}';
+    return '- ${character.name}：${character.role}；目标：${character.goal}；语气：${character.voice}；状态：${character.status}；可见性：${character.visibility.label}；额外可见记忆：${character.visibleMemoryIds.length}条';
   }
 
   String _formatMemory(MemoryItem memory) {

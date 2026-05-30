@@ -1119,6 +1119,78 @@ class _CharactersPanelState extends State<_CharactersPanel> {
     final controller = widget.controller;
     return _SheetList(
       children: [
+        Text('真实角色', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        for (final character in controller.characters)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: InkWell(
+              key: ValueKey('character-card-${character.id}'),
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _openParticipantDialog(
+                context,
+                controller: controller,
+                kind: _ParticipantKind.character,
+                character: character,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: _panelDecoration(context),
+                child: Row(
+                  children: [
+                    _Avatar(
+                      path: character.avatarPath,
+                      label: character.name,
+                      size: 42,
+                      tooltip: '打开角色信息',
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            character.name,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          Text(
+                            '${character.role} · ${character.visibility.label}',
+                          ),
+                          Text(
+                            '语气：${character.voice}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            '目标：${character.goal}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            '状态：${character.status}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            '额外可见记忆：${character.visibleMemoryIds.length} 条',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '设为发言角色',
+                      onPressed: () =>
+                          controller.selectActiveCharacter(character.id),
+                      icon: const Icon(Icons.record_voice_over_outlined),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        const Divider(height: 28),
         Text('用户设定', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Row(
@@ -1191,58 +1263,6 @@ class _CharactersPanelState extends State<_CharactersPanel> {
           icon: const Icon(Icons.save_outlined),
           label: const Text('保存用户设定'),
         ),
-        const Divider(height: 28),
-        Text('真实角色', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        for (final character in controller.characters)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(10),
-            decoration: _panelDecoration(context),
-            child: Row(
-              children: [
-                _Avatar(
-                  path: character.avatarPath,
-                  label: character.name,
-                  size: 42,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        character.name,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      Text('${character.role} · ${character.visibility.label}'),
-                      Text(
-                        '语气：${character.voice}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '目标：${character.goal}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '状态：${character.status}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: '设为发言角色',
-                  onPressed: () =>
-                      controller.selectActiveCharacter(character.id),
-                  icon: const Icon(Icons.record_voice_over_outlined),
-                ),
-              ],
-            ),
-          ),
         const SizedBox(height: 8),
         TextField(
           controller: _name,
@@ -1995,6 +2015,10 @@ Future<void> _openParticipantDialog(
       ? user.avatarPath
       : character!.avatarPath;
   var visibility = character?.visibility ?? CharacterVisibility.limited;
+  final visibleMemoryIds = <String>{...?character?.visibleMemoryIds};
+  final approvedMemories = controller.memories
+      .where((memory) => memory.status == MemoryStatus.approved)
+      .toList();
 
   Future<void> save({required bool selectSpeaker}) async {
     if (kind == _ParticipantKind.user) {
@@ -2022,6 +2046,7 @@ Future<void> _openParticipantDialog(
       goal: backgroundOrGoalController.text.trim(),
       avatarPath: avatarPath,
       visibility: visibility,
+      visibleMemoryIds: visibleMemoryIds.toList(),
     );
     await controller.updateCharacters([
       for (final item in controller.characters)
@@ -2032,7 +2057,7 @@ Future<void> _openParticipantDialog(
     }
   }
 
-  await showDialog<void>(
+  final selectSpeaker = await showDialog<bool>(
     context: context,
     builder: (dialogContext) {
       return Dialog(
@@ -2091,6 +2116,42 @@ Future<void> _openParticipantDialog(
                     Expanded(
                       child: ListView(
                         children: [
+                          if (kind == _ParticipantKind.character) ...[
+                            Text(
+                              '可见记忆',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            if (approvedMemories.isEmpty)
+                              Text(
+                                '暂无已确认记忆。',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              )
+                            else
+                              for (final memory in approvedMemories)
+                                CheckboxListTile(
+                                  key: ValueKey(
+                                    'character-visible-memory-${memory.id}',
+                                  ),
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  value: visibleMemoryIds.contains(memory.id),
+                                  title: Text(
+                                    memory.text,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(memory.target.label),
+                                  onChanged: (checked) => setModalState(() {
+                                    if (checked ?? false) {
+                                      visibleMemoryIds.add(memory.id);
+                                    } else {
+                                      visibleMemoryIds.remove(memory.id);
+                                    }
+                                  }),
+                                ),
+                            const Divider(height: 22),
+                          ],
                           TextField(
                             controller: nameController,
                             decoration: const InputDecoration(labelText: '名字'),
@@ -2150,6 +2211,7 @@ Future<void> _openParticipantDialog(
                                 () => visibility = value.single,
                               ),
                             ),
+                            const SizedBox(height: 14),
                           ],
                         ],
                       ),
@@ -2159,10 +2221,7 @@ Future<void> _openParticipantDialog(
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () async {
-                              await save(selectSpeaker: false);
-                              if (context.mounted) Navigator.of(context).pop();
-                            },
+                            onPressed: () => Navigator.of(context).pop(false),
                             icon: const Icon(Icons.save_outlined),
                             label: const Text('只保存'),
                           ),
@@ -2170,10 +2229,7 @@ Future<void> _openParticipantDialog(
                         const SizedBox(width: 8),
                         Expanded(
                           child: FilledButton.icon(
-                            onPressed: () async {
-                              await save(selectSpeaker: true);
-                              if (context.mounted) Navigator.of(context).pop();
-                            },
+                            onPressed: () => Navigator.of(context).pop(true),
                             icon: const Icon(Icons.record_voice_over_outlined),
                             label: Text(
                               kind == _ParticipantKind.user ? '设为我发言' : '设为角色',
@@ -2191,6 +2247,10 @@ Future<void> _openParticipantDialog(
       );
     },
   );
+  if (selectSpeaker != null) {
+    await Future<void>.delayed(const Duration(milliseconds: 220));
+    await save(selectSpeaker: selectSpeaker);
+  }
 
   nameController.dispose();
   personaOrRoleController.dispose();

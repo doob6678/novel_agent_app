@@ -360,4 +360,96 @@ void main() {
 
     expect(controller.world.stateLedger.assets, ['银币200枚', '煤晶5块']);
   });
+
+  testWidgets('character dialog can authorize visible memories', (
+    tester,
+  ) async {
+    final repository = FakeNovelAgentRepository();
+    final now = DateTime(2026, 5, 31);
+    const memory = MemoryItem(
+      id: 'mem-1',
+      text: '黑塔密谈内容。',
+      target: MemoryTarget.world,
+      status: MemoryStatus.approved,
+    );
+    repository.settings = const AppSettings(activeSandboxId: 'sandbox-1');
+    repository.sandboxes = [
+      Sandbox(
+        id: 'sandbox-1',
+        name: '角色记忆沙盒',
+        providerConfig: const ProviderConfig(
+          baseUrl: ProviderConfig.defaultBaseUrl,
+          apiKey: 'test-key',
+          model: ProviderConfig.defaultModel,
+          stream: false,
+        ),
+        userProfile: const UserProfile(name: '杜白'),
+        world: const WorldBible(title: '雾都边境', summary: '测试世界'),
+        characters: const [
+          CharacterCard(
+            id: 'c1',
+            name: '林鸦',
+            role: '边境侦探',
+            voice: '冷静',
+            goal: '查案',
+            status: '待命',
+          ),
+        ],
+        memories: const [memory],
+        conversations: [
+          Conversation(
+            id: 'conversation-1',
+            name: '主线',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+        activeConversationId: 'conversation-1',
+        activeCharacterId: 'c1',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    ];
+    final controller = NovelAgentController(
+      repository: repository,
+      client: OpenAiChatClient(
+        httpClient: MockClient(
+          (_) async =>
+              http.Response('{"choices":[{"message":{"content":"继续。"}}]}', 200),
+        ),
+      ),
+      promptCompiler: const PromptCompiler(),
+      memoryExtractor: MemoryExtractor(),
+      initialConfig: const ProviderConfig(
+        baseUrl: ProviderConfig.defaultBaseUrl,
+        apiKey: 'test-key',
+        model: ProviderConfig.defaultModel,
+        stream: false,
+      ),
+    );
+    await controller.load();
+
+    await tester.pumpWidget(NovelAgentApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('打开菜单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('角色'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('character-card-c1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('角色信息'), findsOneWidget);
+    expect(find.text('可见记忆'), findsOneWidget);
+    expect(find.text('黑塔密谈内容。'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('character-visible-memory-mem-1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('只保存'));
+    await tester.pumpAndSettle();
+
+    expect(controller.characters.first.visibleMemoryIds, contains('mem-1'));
+  });
 }
