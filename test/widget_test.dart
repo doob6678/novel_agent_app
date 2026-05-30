@@ -144,6 +144,69 @@ void main() {
     },
   );
 
+  testWidgets('chat page shows message skeleton while history hydrates', (
+    tester,
+  ) async {
+    final repository = FakeNovelAgentRepository();
+    final now = DateTime(2026, 5, 31);
+    repository.settings = const AppSettings(activeSandboxId: 'sandbox-1');
+    repository.sandboxes = [
+      Sandbox(
+        id: 'sandbox-1',
+        name: '已有沙盒',
+        providerConfig: const ProviderConfig(
+          baseUrl: ProviderConfig.defaultBaseUrl,
+          apiKey: 'test-key',
+          model: ProviderConfig.defaultModel,
+          stream: false,
+        ),
+        userProfile: const UserProfile(name: '我'),
+        world: const WorldBible(title: '已有世界', summary: '已有摘要'),
+        characters: const [],
+        memories: const [],
+        conversations: [
+          Conversation(
+            id: 'conversation-1',
+            name: '已有对话',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+        activeConversationId: 'conversation-1',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    ];
+    repository.conversationMessages['sandbox-1::conversation-1'] = const [
+      ChatMessage(role: ChatRole.user, content: '稍后补载的历史'),
+    ];
+    final controller = NovelAgentController(
+      repository: repository,
+      client: OpenAiChatClient(),
+      promptCompiler: const PromptCompiler(),
+      memoryExtractor: MemoryExtractor(),
+      initialConfig: const ProviderConfig(
+        baseUrl: ProviderConfig.defaultBaseUrl,
+        apiKey: 'test-key',
+        model: ProviderConfig.defaultModel,
+        stream: false,
+      ),
+    );
+    await controller.load(hydrateMessages: false);
+
+    await tester.pumpWidget(NovelAgentApp(controller: controller));
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('chat-history-skeleton')), findsOneWidget);
+    expect(find.text('进入 已有世界'), findsNothing);
+
+    await controller.hydrateActiveConversationMessages();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('chat-history-skeleton')), findsNothing);
+    expect(find.text('稍后补载的历史'), findsOneWidget);
+  });
+
   testWidgets(
     'composer can switch speaker between sandbox character and user',
     (tester) async {

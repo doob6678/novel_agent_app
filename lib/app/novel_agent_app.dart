@@ -301,7 +301,9 @@ class _ChatPageState extends State<ChatPage> {
         if (controller.errorMessage != null)
           _ErrorBanner(message: controller.errorMessage!),
         Expanded(
-          child: controller.messages.isEmpty
+          child: !controller.messagesHydrated
+              ? const _ChatLoadingSkeleton()
+              : controller.messages.isEmpty
               ? _EmptyChat(controller: controller)
               : ListView.builder(
                   controller: _scrollController,
@@ -1518,6 +1520,66 @@ class _EmptyChat extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatLoadingSkeleton extends StatelessWidget {
+  const _ChatLoadingSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surfaceContainerHighest;
+    return Padding(
+      key: const ValueKey('chat-history-skeleton'),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SkeletonBubble(alignRight: false, widthFactor: 0.74, color: surface),
+          const SizedBox(height: 12),
+          _SkeletonBubble(alignRight: true, widthFactor: 0.66, color: surface),
+          const SizedBox(height: 12),
+          _SkeletonBubble(alignRight: false, widthFactor: 0.82, color: surface),
+          const Spacer(),
+          Align(
+            alignment: Alignment.center,
+            child: Text(
+              '正在读取当前会话',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SkeletonBubble extends StatelessWidget {
+  const _SkeletonBubble({
+    required this.alignRight,
+    required this.widthFactor,
+    required this.color,
+  });
+
+  final bool alignRight;
+  final double widthFactor;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
+      child: FractionallySizedBox(
+        widthFactor: widthFactor,
+        child: Container(
+          height: 46,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(10),
+          ),
         ),
       ),
     );
