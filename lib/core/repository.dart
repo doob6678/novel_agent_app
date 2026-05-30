@@ -33,7 +33,8 @@ abstract class NovelAgentRepository {
 }
 
 class HiveNovelAgentRepository implements NovelAgentRepository {
-  HiveNovelAgentRepository(this._box);
+  HiveNovelAgentRepository(this._box, {LazyBox<dynamic>? conversationBox})
+    : _conversationBox = conversationBox;
 
   static const providerConfigKey = 'provider_config';
   static const appSettingsKey = 'app_settings';
@@ -51,6 +52,7 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
   }
 
   final Box<dynamic> _box;
+  final LazyBox<dynamic>? _conversationBox;
 
   @override
   Future<AppSettings?> loadAppSettings() async {
@@ -68,6 +70,7 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
 
   @override
   Future<List<Sandbox>> loadSandboxes() async {
+    await _migrateConversationMessagesOutOfMetadataBox();
     final value = _box.get(sandboxesKey);
     if (value is List) {
       final sandboxes = value
@@ -160,16 +163,19 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
     String conversationId,
   ) async {
     final key = _conversationMessagesKey(sandboxId, conversationId);
-    final value = _box.get(key);
+    final value = await _loadConversationValue(key);
     if (value is List) {
-      return value
-          .whereType<Map>()
-          .map<ChatMessage>((json) => ChatMessage.fromJson(json))
-          .toList();
+      return _messagesFromJsonList(value);
+    }
+    final legacyValue = await _migrateConversationMessagesOutOfMetadataBoxKey(
+      key,
+    );
+    if (legacyValue is List) {
+      return _messagesFromJsonList(legacyValue);
     }
     if (sandboxId == Sandbox.defaultSandboxId &&
         conversationId == Conversation.defaultConversationId) {
-      return loadMessages();
+      return _loadLegacyMessages();
     }
     return const [];
   }
@@ -180,14 +186,63 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
     String conversationId,
     List<ChatMessage> value,
   ) async {
-    await _box.put(
+    await _saveConversationValue(
       _conversationMessagesKey(sandboxId, conversationId),
       value.map((item) => item.toJson()).toList(),
     );
-    if (sandboxId == Sandbox.defaultSandboxId &&
+    if (_conversationBox != null &&
+        sandboxId == Sandbox.defaultSandboxId &&
         conversationId == Conversation.defaultConversationId) {
-      await saveMessages(value);
+      await _box.delete(messagesKey);
     }
+  }
+
+  Future<dynamic> _loadConversationValue(String key) async {
+    final conversationBox = _conversationBox;
+    if (conversationBox != null) {
+      return conversationBox.get(key);
+    }
+    return _box.get(key);
+  }
+
+  Future<void> _saveConversationValue(String key, Object? value) async {
+    final conversationBox = _conversationBox;
+    if (conversationBox != null) {
+      await conversationBox.put(key, value);
+      return;
+    }
+    await _box.put(key, value);
+  }
+
+  Future<void> _migrateConversationMessagesOutOfMetadataBox() async {
+    if (_conversationBox == null) {
+      return;
+    }
+    final keys = _box.keys
+        .where(
+          (key) =>
+              key is String && key.startsWith('${conversationMessagesPrefix}_'),
+        )
+        .cast<String>()
+        .toList();
+    for (final key in keys) {
+      await _migrateConversationMessagesOutOfMetadataBoxKey(key);
+    }
+  }
+
+  Future<dynamic> _migrateConversationMessagesOutOfMetadataBoxKey(
+    String key,
+  ) async {
+    if (_conversationBox == null) {
+      return null;
+    }
+    final value = _box.get(key);
+    if (value == null) {
+      return null;
+    }
+    await _saveConversationValue(key, value);
+    await _box.delete(key);
+    return value;
   }
 
   @override
@@ -296,19 +351,41 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
 
   @override
   Future<List<ChatMessage>> loadMessages() async {
+    final migratedMessages = await _loadConversationValue(
+      _conversationMessagesKey(
+        Sandbox.defaultSandboxId,
+        Conversation.defaultConversationId,
+      ),
+    );
+    if (migratedMessages is List) {
+      return _messagesFromJsonList(migratedMessages);
+    }
+    return _loadLegacyMessages();
+  }
+
+  Future<List<ChatMessage>> _loadLegacyMessages() async {
     final value = _box.get(messagesKey);
     if (value is List) {
-      return value
-          .whereType<Map>()
-          .map<ChatMessage>((json) => ChatMessage.fromJson(json))
-          .toList();
+      return _messagesFromJsonList(value);
     }
     return const [];
   }
 
+  List<ChatMessage> _messagesFromJsonList(List<dynamic> value) {
+    return value
+        .whereType<Map>()
+        .map<ChatMessage>((json) => ChatMessage.fromJson(json))
+        .toList();
+  }
+
   @override
   Future<void> saveMessages(List<ChatMessage> value) async {
-    await _box.put(messagesKey, value.map((item) => item.toJson()).toList());
+    await saveConversationMessages(
+      Sandbox.defaultSandboxId,
+      Conversation.defaultConversationId,
+      value,
+    );
+    await _box.delete(messagesKey);
   }
 
   @override

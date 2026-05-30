@@ -1145,7 +1145,6 @@ class NovelAgentController extends ChangeNotifier {
     await _repository.saveAppSettings(_settings);
     await _saveCurrentConversationMessages();
     await _repository.saveSandboxes(_sandboxes);
-    await _repository.saveMessages(_messages);
     await _repository.saveMemories(_memories);
     await _repository.saveWorldBible(_world);
     await _repository.saveCharacters(_characters);
@@ -1170,7 +1169,6 @@ class NovelAgentController extends ChangeNotifier {
     );
     await _saveCurrentConversationMessages();
     await _repository.saveSandboxes(_sandboxes);
-    await _repository.saveMessages(_messages);
   }
 
   void _recalculateEstimatedContextTokens() {

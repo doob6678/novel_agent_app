@@ -201,6 +201,117 @@ void main() {
   );
 
   test(
+    'hive repository can store conversation bodies in a lazy box for startup speed',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'novel-agent-sandbox-test-',
+      );
+      Hive.init(tempDir.path);
+      final box = await Hive.openBox<dynamic>('novel_agent_test');
+      final conversationBox = await Hive.openLazyBox<dynamic>(
+        'novel_agent_conversation_test',
+      );
+      addTearDown(() async {
+        await conversationBox.close();
+        await box.close();
+        await Hive.deleteFromDisk();
+        await tempDir.delete(recursive: true);
+      });
+
+      final now = DateTime.now();
+      final repository = HiveNovelAgentRepository(
+        box,
+        conversationBox: conversationBox,
+      );
+      await repository.saveSandboxes([
+        Sandbox(
+          id: 'sandbox-lazy',
+          name: '懒加载沙盒',
+          providerConfig: const ProviderConfig(
+            baseUrl: 'https://api.example.com/v1',
+            apiKey: 'test-key',
+            model: 'gpt-5.5',
+          ),
+          userProfile: const UserProfile(name: '杜白'),
+          world: const WorldBible(title: '边境', summary: '测试世界'),
+          characters: const [],
+          memories: const [],
+          conversations: [
+            Conversation(
+              id: 'conversation-lazy',
+              name: '主线',
+              messages: const [
+                ChatMessage(role: ChatRole.user, content: '懒加载正文'),
+              ],
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+          activeConversationId: 'conversation-lazy',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ]);
+
+      final lazyKey =
+          '${HiveNovelAgentRepository.conversationMessagesPrefix}_sandbox-lazy_conversation-lazy';
+      expect(box.get(lazyKey), isNull);
+      expect(await conversationBox.get(lazyKey), isA<List>());
+
+      final rawSandboxes =
+          box.get(HiveNovelAgentRepository.sandboxesKey) as List;
+      final rawConversation =
+          ((rawSandboxes.single as Map)['conversations'] as List).single as Map;
+      expect(rawConversation['messages'], isEmpty);
+
+      final loadedMessages = await repository.loadConversationMessages(
+        'sandbox-lazy',
+        'conversation-lazy',
+      );
+      expect(loadedMessages.single.content, '懒加载正文');
+    },
+  );
+
+  test(
+    'hive repository migrates old metadata conversation keys into the lazy box',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'novel-agent-sandbox-test-',
+      );
+      Hive.init(tempDir.path);
+      final box = await Hive.openBox<dynamic>('novel_agent_test');
+      final conversationBox = await Hive.openLazyBox<dynamic>(
+        'novel_agent_conversation_test',
+      );
+      addTearDown(() async {
+        await conversationBox.close();
+        await box.close();
+        await Hive.deleteFromDisk();
+        await tempDir.delete(recursive: true);
+      });
+
+      const lazyKey =
+          '${HiveNovelAgentRepository.conversationMessagesPrefix}_sandbox-old_conversation-old';
+      await box.put(lazyKey, [
+        const ChatMessage(role: ChatRole.user, content: '旧 key 正文').toJson(),
+      ]);
+
+      final repository = HiveNovelAgentRepository(
+        box,
+        conversationBox: conversationBox,
+      );
+      final loadedMessages = await repository.loadConversationMessages(
+        'sandbox-old',
+        'conversation-old',
+      );
+
+      expect(loadedMessages.single.content, '旧 key 正文');
+      expect(box.get(lazyKey), isNull);
+      expect(await conversationBox.get(lazyKey), isA<List>());
+    },
+  );
+
+  test(
     'controller hydrates active conversation from separate message store',
     () async {
       final repository = FakeNovelAgentRepository();

@@ -9,11 +9,18 @@ import '../core/repository.dart';
 
 class NovelAgentBootstrap {
   static const _boxName = 'novel_agent';
+  static const _conversationBoxName = 'novel_agent_conversation_messages';
 
   static Future<NovelAgentController> createController() async {
     await Hive.initFlutter();
     final box = await Hive.openBox<dynamic>(_boxName);
-    final repository = HiveNovelAgentRepository(box);
+    final conversationBox = await Hive.openLazyBox<dynamic>(
+      _conversationBoxName,
+    );
+    final repository = HiveNovelAgentRepository(
+      box,
+      conversationBox: conversationBox,
+    );
     final controller = NovelAgentController(
       repository: repository,
       client: OpenAiChatClient(),
