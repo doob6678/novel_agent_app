@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -218,4 +219,65 @@ void main() {
       isEmpty,
     );
   });
+
+  test('streaming deltas are persisted before the response finishes', () async {
+    final repository = FakeNovelAgentRepository();
+    final client = _ManualStreamClient();
+    final controller = NovelAgentController(
+      repository: repository,
+      client: OpenAiChatClient(httpClient: client),
+      promptCompiler: const PromptCompiler(recentMessageLimit: 8),
+      memoryExtractor: MemoryExtractor(),
+      initialConfig: const ProviderConfig(
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'test-key',
+        model: 'gpt-5.5',
+        stream: true,
+      ),
+    );
+
+    await controller.load();
+    final pending = controller.sendMessage('开始流式生成');
+    await client.requestStarted.future;
+
+    client.emitText('第一段已生成');
+    await Future<void>.delayed(Duration.zero);
+
+    final persistedMessages =
+        repository.sandboxes.single.conversations.single.messages;
+    expect(persistedMessages.last.role, ChatRole.assistant);
+    expect(persistedMessages.last.content, '第一段已生成');
+
+    client.finish();
+    await pending;
+  });
+}
+
+class _ManualStreamClient extends http.BaseClient {
+  final requestStarted = Completer<void>();
+  final _stream = StreamController<List<int>>();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (!requestStarted.isCompleted) {
+      requestStarted.complete();
+    }
+    return http.StreamedResponse(_stream.stream, 200);
+  }
+
+  void emitText(String text) {
+    final payload = jsonEncode({
+      'choices': [
+        {
+          'delta': {'content': text},
+        },
+      ],
+    });
+    _stream.add(utf8.encode('data: $payload\n\n'));
+  }
+
+  void finish() {
+    _stream.add(utf8.encode('data: [DONE]\n\n'));
+    unawaited(_stream.close());
+  }
 }

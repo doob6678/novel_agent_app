@@ -654,6 +654,7 @@ class NovelAgentController extends ChangeNotifier {
       ),
     ];
     _syncCurrentConversation();
+    await _persistConversationProgress();
     notifyListeners();
 
     await for (final event in _client.completeStream(
@@ -685,6 +686,7 @@ class NovelAgentController extends ChangeNotifier {
               message,
         ];
         _syncCurrentConversation();
+        await _persistConversationProgress();
         notifyListeners();
       }
     }
@@ -692,6 +694,7 @@ class NovelAgentController extends ChangeNotifier {
     if (_lastUsage.totalTokens == 0) {
       _lastUsage = estimatedUsage.copyWithEstimatedCompletion(assistantText);
     }
+    await _persistConversationProgress();
   }
 
   Future<void> cancelActiveOperation() async {
@@ -1092,6 +1095,24 @@ class NovelAgentController extends ChangeNotifier {
   }
 
   Future<void> flush() => _persist();
+
+  Future<void> _persistConversationProgress() async {
+    _syncCurrentConversation();
+    _updateCurrentSandbox(
+      (sandbox) => sandbox.copyWith(
+        providerConfig: _config,
+        userProfile: _userProfile,
+        world: _world,
+        characters: _characters,
+        memories: _memories,
+        activeCharacterId: _activeCharacterId,
+        activeConversationId: _currentConversationId,
+        updatedAt: DateTime.now(),
+      ),
+    );
+    await _repository.saveSandboxes(_sandboxes);
+    await _repository.saveMessages(_messages);
+  }
 
   void _recalculateEstimatedContextTokens() {
     final selected = ContextWindowPolicy.fixed(
