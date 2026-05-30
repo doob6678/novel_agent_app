@@ -413,7 +413,8 @@ class NovelAgentController extends ChangeNotifier {
             '你是手机小说 Agent 的世界观与角色设定生成器。',
             '请只输出 JSON，不要 Markdown，不要解释。',
             'JSON 字段：world, userProfile, characters。',
-            'world 字段：title, summary, currentScene, narrativeBackground, rules。',
+            'world 字段：title, summary, currentScene, narrativeBackground, rules, stateLedger。',
+            'stateLedger 字段：assets, forces, casualties, tasks, factions, enemies, locations, companies, entities, notes，全部用字符串数组。',
             'userProfile 字段：persona, status, assets, background。',
             'characters 是数组，每个角色字段：id, name, role, voice, goal, status, visibility。',
             'visibility 只能是 public, limited, private。',
@@ -890,7 +891,8 @@ class NovelAgentController extends ChangeNotifier {
           systemPrompt: [
             '你是小说 Agent 的长期记忆压缩器和状态同步器。',
             '请只输出 JSON，不要 Markdown，不要解释。',
-            'JSON 字段：memorySummary, worldSummary, currentScene, naturalBackground, userStatus, userAssets, userBackground, activeCharacterStatus, characterStatuses, newCharacters。',
+            'JSON 字段：memorySummary, worldSummary, currentScene, naturalBackground, stateLedger, userStatus, userAssets, userBackground, activeCharacterStatus, characterStatuses, newCharacters。',
+            'stateLedger 字段：assets, forces, casualties, tasks, factions, enemies, locations, companies, entities, notes，全部用字符串数组。',
             'characterStatuses 是对象，key 是角色 id，value 是该角色最新状态。',
             'newCharacters 是数组，用于新增压缩中发现的真实角色、实体、贵族、敌人、士兵队长或公司成员；字段：id, name, role, voice, goal, status, visibility。',
             '必须保留：人物状态、用户体质/财富/持有物、世界规则、任务、资产、死亡/损失、阵营关系、未解决悬念。',
@@ -920,13 +922,17 @@ class NovelAgentController extends ChangeNotifier {
   void _applyCompressionDigest(_CompressionDigest digest) {
     if (digest.worldSummary.isNotEmpty ||
         digest.currentScene.isNotEmpty ||
-        digest.naturalBackground.isNotEmpty) {
+        digest.naturalBackground.isNotEmpty ||
+        digest.stateLedger.hasData) {
       _world = _world.copyWith(
         summary: digest.worldSummary.isEmpty ? null : digest.worldSummary,
         currentScene: digest.currentScene.isEmpty ? null : digest.currentScene,
         narrativeBackground: digest.naturalBackground.isEmpty
             ? null
             : digest.naturalBackground,
+        stateLedger: digest.stateLedger.hasData
+            ? _world.stateLedger.merge(digest.stateLedger)
+            : null,
       );
     }
 
@@ -1020,6 +1026,13 @@ class NovelAgentController extends ChangeNotifier {
           _world.narrativeBackground,
         ),
         rules: _readStringList(worldJson['rules']) ?? _world.rules,
+        stateLedger: worldJson['stateLedger'] is Map
+            ? append
+                  ? _world.stateLedger.merge(
+                      WorldStateLedger.fromJson(worldJson['stateLedger']),
+                    )
+                  : WorldStateLedger.fromJson(worldJson['stateLedger'])
+            : _world.stateLedger,
       );
     }
 
@@ -1409,6 +1422,7 @@ class _CompressionDigest {
     required this.worldSummary,
     required this.currentScene,
     required this.naturalBackground,
+    required this.stateLedger,
     required this.userStatus,
     required this.userAssets,
     required this.userBackground,
@@ -1421,6 +1435,7 @@ class _CompressionDigest {
   final String worldSummary;
   final String currentScene;
   final String naturalBackground;
+  final WorldStateLedger stateLedger;
   final String userStatus;
   final String userAssets;
   final String userBackground;
@@ -1452,6 +1467,7 @@ class _CompressionDigest {
         activeCharacter: activeCharacter,
         characters: characters,
       ),
+      stateLedger: world.stateLedger,
       userStatus: userProfile.status,
       userAssets: userProfile.assets,
       userBackground: userProfile.background,
@@ -1488,6 +1504,11 @@ class _CompressionDigest {
           'naturalBackground',
           fallback.naturalBackground,
         ),
+        stateLedger: parsed['stateLedger'] is Map
+            ? fallback.stateLedger.merge(
+                WorldStateLedger.fromJson(parsed['stateLedger']),
+              )
+            : fallback.stateLedger,
         userStatus: _readString(parsed, 'userStatus', fallback.userStatus),
         userAssets: _readString(parsed, 'userAssets', fallback.userAssets),
         userBackground: _readString(
@@ -1522,6 +1543,7 @@ class _CompressionDigest {
     String? worldSummary,
     String? currentScene,
     String? naturalBackground,
+    WorldStateLedger? stateLedger,
     String? userStatus,
     String? userAssets,
     String? userBackground,
@@ -1534,6 +1556,7 @@ class _CompressionDigest {
       worldSummary: worldSummary ?? this.worldSummary,
       currentScene: currentScene ?? this.currentScene,
       naturalBackground: naturalBackground ?? this.naturalBackground,
+      stateLedger: stateLedger ?? this.stateLedger,
       userStatus: userStatus ?? this.userStatus,
       userAssets: userAssets ?? this.userAssets,
       userBackground: userBackground ?? this.userBackground,
@@ -1605,6 +1628,8 @@ String _composeNaturalBackground({
       '用户状态：${userProfile.status.trim()}',
     if (userProfile.assets.trim().isNotEmpty)
       '用户资产：${userProfile.assets.trim()}',
+    if (world.stateLedger.hasData)
+      '世界状态：${world.stateLedger.toPromptLines().join('；')}',
     if (activeCharacter?.name.trim().isNotEmpty ?? false)
       '当前角色：${activeCharacter!.name}（${activeCharacter.status.trim()}）',
     if (characters.isNotEmpty)

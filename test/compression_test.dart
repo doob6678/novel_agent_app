@@ -70,6 +70,13 @@ void main() {
         'userBackground': '从外城巡逻队调入黑塔案。',
         'activeCharacterStatus': '林鸦确认黑塔线索，脸色发白，仍保持侦探身份。',
         'characterStatuses': {'c1': '林鸦确认黑塔线索，脸色发白。'},
+        'stateLedger': {
+          'assets': ['银币120枚', '短刀1把'],
+          'forces': ['弓兵10名'],
+          'casualties': ['阵亡2名'],
+          'tasks': ['调查黑塔债务'],
+          'enemies': ['灰牙兽人首领死亡'],
+        },
       });
       final controller = NovelAgentController(
         repository: repository,
@@ -113,6 +120,11 @@ void main() {
       expect(controller.userProfile.background, contains('外城巡逻队'));
       expect(controller.characters.single.status, contains('黑塔线索'));
       expect(controller.memories.last.text, contains('用户获得三枚银币'));
+      expect(controller.world.stateLedger.assets, contains('银币120枚'));
+      expect(controller.world.stateLedger.forces, contains('弓兵10名'));
+      expect(controller.world.stateLedger.casualties, contains('阵亡2名'));
+      expect(controller.world.stateLedger.tasks, contains('调查黑塔债务'));
+      expect(controller.world.stateLedger.enemies, contains('灰牙兽人首领死亡'));
     },
   );
 

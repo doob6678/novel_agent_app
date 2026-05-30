@@ -20,17 +20,22 @@ class PromptCompiler {
     final activeCharacter = activeCharacterId == null
         ? null
         : characters.cast<CharacterCard?>().firstWhere(
-              (character) => character?.id == activeCharacterId,
-              orElse: () => null,
-            );
-    final approvedMemories = memories.where((memory) => _isMemoryVisible(memory, activeCharacterId)).toList();
+            (character) => character?.id == activeCharacterId,
+            orElse: () => null,
+          );
+    final approvedMemories = memories
+        .where((memory) => _isMemoryVisible(memory, activeCharacterId))
+        .toList();
     final visibleCharacters = characters.where((character) {
       if (activeCharacterId == null) {
         return character.visibility != CharacterVisibility.private;
       }
-      return character.id == activeCharacterId || character.visibility == CharacterVisibility.public;
+      return character.id == activeCharacterId ||
+          character.visibility == CharacterVisibility.public;
     }).toList();
-    final recentMessages = ContextWindowPolicy.fixed(recentMessageLimit).select(messages);
+    final recentMessages = ContextWindowPolicy.fixed(
+      recentMessageLimit,
+    ).select(messages);
 
     return PromptPack(
       systemPrompt: [
@@ -42,33 +47,54 @@ class PromptCompiler {
         '',
         '# User Profile',
         '用户名字：${userProfile.name}',
-        if (userProfile.persona.trim().isNotEmpty) '用户人设：${userProfile.persona}',
-        if (userProfile.status.trim().isNotEmpty) '用户当前状态：${userProfile.status}',
-        if (userProfile.assets.trim().isNotEmpty) '用户资产/持有物：${userProfile.assets}',
-        if (userProfile.background.trim().isNotEmpty) '用户自然背景：${userProfile.background}',
+        if (userProfile.persona.trim().isNotEmpty)
+          '用户人设：${userProfile.persona}',
+        if (userProfile.status.trim().isNotEmpty)
+          '用户当前状态：${userProfile.status}',
+        if (userProfile.assets.trim().isNotEmpty)
+          '用户资产/持有物：${userProfile.assets}',
+        if (userProfile.background.trim().isNotEmpty)
+          '用户自然背景：${userProfile.background}',
         '',
         '# Active Speaker',
-        if (activeCharacter == null) '当前没有指定发言角色。' else _formatCharacter(activeCharacter),
+        if (activeCharacter == null)
+          '当前没有指定发言角色。'
+        else
+          _formatCharacter(activeCharacter),
         '',
         '# Active World Bible',
         '标题：${world.title}',
         if (world.summary.trim().isNotEmpty) '摘要：${world.summary}',
-        if (world.narrativeBackground.trim().isNotEmpty) '自然背景：${world.narrativeBackground}',
+        if (world.narrativeBackground.trim().isNotEmpty)
+          '自然背景：${world.narrativeBackground}',
         if (world.currentScene.trim().isNotEmpty) '当前场景：${world.currentScene}',
         if (world.rules.isNotEmpty) '硬规则：${world.rules.join('；')}',
+        if (world.stateLedger.hasData) '',
+        if (world.stateLedger.hasData) '# Structured World State',
+        if (world.stateLedger.hasData) ...world.stateLedger.toPromptLines(),
         '',
         '# Active Character Cards',
-        if (visibleCharacters.isEmpty) '暂无可见角色卡。' else ...visibleCharacters.map(_formatCharacter),
+        if (visibleCharacters.isEmpty)
+          '暂无可见角色卡。'
+        else
+          ...visibleCharacters.map(_formatCharacter),
         '',
         '# Retrieved Memories',
-        if (approvedMemories.isEmpty) '暂无已确认长期记忆。' else ...approvedMemories.map(_formatMemory),
+        if (approvedMemories.isEmpty)
+          '暂无已确认长期记忆。'
+        else
+          ...approvedMemories.map(_formatMemory),
         '',
         '# Output Contract',
         '直接续写当前剧情。需要新增世界观时，用自然叙事呈现，不要擅自改写已确认设定。',
       ].join('\n'),
       messages: [
         ...recentMessages,
-        ChatMessage(role: ChatRole.user, content: latestUserMessage, imagePaths: latestUserImagePaths),
+        ChatMessage(
+          role: ChatRole.user,
+          content: latestUserMessage,
+          imagePaths: latestUserImagePaths,
+        ),
       ],
     );
   }
@@ -80,7 +106,9 @@ class PromptCompiler {
     if (memory.target != MemoryTarget.character) {
       return true;
     }
-    return activeCharacterId == null ? false : memory.targetId == activeCharacterId;
+    return activeCharacterId == null
+        ? false
+        : memory.targetId == activeCharacterId;
   }
 
   String _formatCharacter(CharacterCard character) {

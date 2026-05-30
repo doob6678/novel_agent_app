@@ -281,6 +281,162 @@ class ChatMessage {
   }
 }
 
+class WorldStateLedger {
+  const WorldStateLedger({
+    this.assets = const [],
+    this.forces = const [],
+    this.casualties = const [],
+    this.tasks = const [],
+    this.factions = const [],
+    this.enemies = const [],
+    this.locations = const [],
+    this.companies = const [],
+    this.entities = const [],
+    this.notes = const [],
+  });
+
+  final List<String> assets;
+  final List<String> forces;
+  final List<String> casualties;
+  final List<String> tasks;
+  final List<String> factions;
+  final List<String> enemies;
+  final List<String> locations;
+  final List<String> companies;
+  final List<String> entities;
+  final List<String> notes;
+
+  bool get hasData =>
+      assets.isNotEmpty ||
+      forces.isNotEmpty ||
+      casualties.isNotEmpty ||
+      tasks.isNotEmpty ||
+      factions.isNotEmpty ||
+      enemies.isNotEmpty ||
+      locations.isNotEmpty ||
+      companies.isNotEmpty ||
+      entities.isNotEmpty ||
+      notes.isNotEmpty;
+
+  WorldStateLedger copyWith({
+    List<String>? assets,
+    List<String>? forces,
+    List<String>? casualties,
+    List<String>? tasks,
+    List<String>? factions,
+    List<String>? enemies,
+    List<String>? locations,
+    List<String>? companies,
+    List<String>? entities,
+    List<String>? notes,
+  }) {
+    return WorldStateLedger(
+      assets: assets ?? this.assets,
+      forces: forces ?? this.forces,
+      casualties: casualties ?? this.casualties,
+      tasks: tasks ?? this.tasks,
+      factions: factions ?? this.factions,
+      enemies: enemies ?? this.enemies,
+      locations: locations ?? this.locations,
+      companies: companies ?? this.companies,
+      entities: entities ?? this.entities,
+      notes: notes ?? this.notes,
+    );
+  }
+
+  WorldStateLedger merge(WorldStateLedger incoming) {
+    return WorldStateLedger(
+      assets: _mergeStringLists(assets, incoming.assets),
+      forces: _mergeStringLists(forces, incoming.forces),
+      casualties: _mergeStringLists(casualties, incoming.casualties),
+      tasks: _mergeStringLists(tasks, incoming.tasks),
+      factions: _mergeStringLists(factions, incoming.factions),
+      enemies: _mergeStringLists(enemies, incoming.enemies),
+      locations: _mergeStringLists(locations, incoming.locations),
+      companies: _mergeStringLists(companies, incoming.companies),
+      entities: _mergeStringLists(entities, incoming.entities),
+      notes: _mergeStringLists(notes, incoming.notes),
+    );
+  }
+
+  List<String> toPromptLines() {
+    return [
+      if (assets.isNotEmpty) '资产/持有物：${assets.join('；')}',
+      if (forces.isNotEmpty) '兵力/人员：${forces.join('；')}',
+      if (casualties.isNotEmpty) '阵亡/损失：${casualties.join('；')}',
+      if (tasks.isNotEmpty) '任务/计划：${tasks.join('；')}',
+      if (factions.isNotEmpty) '阵营/势力：${factions.join('；')}',
+      if (enemies.isNotEmpty) '敌人/威胁：${enemies.join('；')}',
+      if (locations.isNotEmpty) '地点：${locations.join('；')}',
+      if (companies.isNotEmpty) '公司/组织：${companies.join('；')}',
+      if (entities.isNotEmpty) '实体/规则对象：${entities.join('；')}',
+      if (notes.isNotEmpty) '其他状态：${notes.join('；')}',
+    ];
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'assets': assets,
+      'forces': forces,
+      'casualties': casualties,
+      'tasks': tasks,
+      'factions': factions,
+      'enemies': enemies,
+      'locations': locations,
+      'companies': companies,
+      'entities': entities,
+      'notes': notes,
+    };
+  }
+
+  static WorldStateLedger fromJson(Object? value) {
+    if (value is! Map) {
+      return const WorldStateLedger();
+    }
+    return WorldStateLedger(
+      assets: _readLedgerList(value['assets']),
+      forces: _readLedgerList(value['forces']),
+      casualties: _readLedgerList(value['casualties']),
+      tasks: _readLedgerList(value['tasks']),
+      factions: _readLedgerList(value['factions']),
+      enemies: _readLedgerList(value['enemies']),
+      locations: _readLedgerList(value['locations']),
+      companies: _readLedgerList(value['companies']),
+      entities: _readLedgerList(value['entities']),
+      notes: _readLedgerList(value['notes']),
+    );
+  }
+
+  static List<String> _readLedgerList(Object? value) {
+    if (value is String && value.trim().isNotEmpty) {
+      return [value.trim()];
+    }
+    if (value is! List) {
+      return const [];
+    }
+    return [
+      for (final item in value)
+        if (item is String && item.trim().isNotEmpty) item.trim(),
+    ];
+  }
+
+  static List<String> _mergeStringLists(
+    List<String> existing,
+    List<String> incoming,
+  ) {
+    final seen = <String>{};
+    final merged = <String>[];
+    for (final value in [...existing, ...incoming]) {
+      final normalized = value.trim();
+      if (normalized.isEmpty || !seen.add(normalized)) {
+        continue;
+      }
+      merged.add(normalized);
+    }
+    return merged;
+  }
+}
+
 class WorldBible {
   const WorldBible({
     required this.title,
@@ -288,6 +444,7 @@ class WorldBible {
     this.rules = const [],
     this.currentScene = '',
     this.narrativeBackground = '',
+    this.stateLedger = const WorldStateLedger(),
   });
 
   final String title;
@@ -295,6 +452,7 @@ class WorldBible {
   final List<String> rules;
   final String currentScene;
   final String narrativeBackground;
+  final WorldStateLedger stateLedger;
 
   WorldBible copyWith({
     String? title,
@@ -302,6 +460,7 @@ class WorldBible {
     List<String>? rules,
     String? currentScene,
     String? narrativeBackground,
+    WorldStateLedger? stateLedger,
   }) {
     return WorldBible(
       title: title ?? this.title,
@@ -309,6 +468,7 @@ class WorldBible {
       rules: rules ?? this.rules,
       currentScene: currentScene ?? this.currentScene,
       narrativeBackground: narrativeBackground ?? this.narrativeBackground,
+      stateLedger: stateLedger ?? this.stateLedger,
     );
   }
 
@@ -319,6 +479,7 @@ class WorldBible {
       'rules': rules,
       'currentScene': currentScene,
       'narrativeBackground': narrativeBackground,
+      'stateLedger': stateLedger.toJson(),
     };
   }
 
@@ -329,6 +490,7 @@ class WorldBible {
       rules: (json['rules'] as List<dynamic>? ?? const []).cast<String>(),
       currentScene: json['currentScene'] as String? ?? '',
       narrativeBackground: json['narrativeBackground'] as String? ?? '',
+      stateLedger: WorldStateLedger.fromJson(json['stateLedger']),
     );
   }
 }

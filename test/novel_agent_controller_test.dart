@@ -278,7 +278,7 @@ void main() {
           httpClient: MockClient((request) async {
             return http.Response(
               '''
-{"choices":[{"message":{"content":"{\\"world\\":{\\"title\\":\\"边境领主\\",\\"summary\\":\\"主角经营边境领地并面对兽人和贵族。\\",\\"currentScene\\":\\"冬季征兵前夜\\",\\"narrativeBackground\\":\\"领地缺粮但铁矿尚可开采。\\",\\"rules\\":[\\"阵亡士兵不可复活\\"]},\\"userProfile\\":{\\"persona\\":\\"穿越领主\\",\\"status\\":\\"体质偏弱，正在恢复\\",\\"assets\\":\\"银币120枚，弓兵10名\\",\\"background\\":\\"来自现代的管理者\\"},\\"characters\\":[{\\"name\\":\\"艾琳\\",\\"role\\":\\"书记官\\",\\"voice\\":\\"克制准确\\",\\"goal\\":\\"维持账册\\",\\"status\\":\\"掌握粮仓缺口\\",\\"visibility\\":\\"public\\"}]}"}}]}
+{"choices":[{"message":{"content":"{\\"world\\":{\\"title\\":\\"边境领主\\",\\"summary\\":\\"主角经营边境领地并面对兽人和贵族。\\",\\"currentScene\\":\\"冬季征兵前夜\\",\\"narrativeBackground\\":\\"领地缺粮但铁矿尚可开采。\\",\\"rules\\":[\\"阵亡士兵不可复活\\"],\\"stateLedger\\":{\\"assets\\":[\\"银币120枚\\"],\\"forces\\":[\\"弓兵10名\\"],\\"casualties\\":[\\"阵亡2名\\"],\\"tasks\\":[\\"修复北墙\\"],\\"enemies\\":[\\"兽人斥候首领已死亡\\"]}},\\"userProfile\\":{\\"persona\\":\\"穿越领主\\",\\"status\\":\\"体质偏弱，正在恢复\\",\\"assets\\":\\"银币120枚，弓兵10名\\",\\"background\\":\\"来自现代的管理者\\"},\\"characters\\":[{\\"name\\":\\"艾琳\\",\\"role\\":\\"书记官\\",\\"voice\\":\\"克制准确\\",\\"goal\\":\\"维持账册\\",\\"status\\":\\"掌握粮仓缺口\\",\\"visibility\\":\\"public\\"}]}"}}]}
 ''',
               200,
               headers: const {'content-type': 'application/json'},
@@ -300,6 +300,11 @@ void main() {
 
       expect(controller.world.title, '边境领主');
       expect(controller.world.rules, contains('阵亡士兵不可复活'));
+      expect(controller.world.stateLedger.assets, contains('银币120枚'));
+      expect(controller.world.stateLedger.forces, contains('弓兵10名'));
+      expect(controller.world.stateLedger.casualties, contains('阵亡2名'));
+      expect(controller.world.stateLedger.tasks, contains('修复北墙'));
+      expect(controller.world.stateLedger.enemies, contains('兽人斥候首领已死亡'));
       expect(controller.userProfile.assets, contains('弓兵10名'));
       expect(
         controller.characters.any((character) => character.name == '艾琳'),
