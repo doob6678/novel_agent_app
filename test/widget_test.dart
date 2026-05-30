@@ -16,7 +16,8 @@ void main() {
       repository: FakeNovelAgentRepository(),
       client: OpenAiChatClient(
         httpClient: MockClient(
-          (_) async => http.Response('{"choices":[{"message":{"content":"继续。"}}]}', 200),
+          (_) async =>
+              http.Response('{"choices":[{"message":{"content":"继续。"}}]}', 200),
         ),
       ),
       promptCompiler: const PromptCompiler(),
@@ -30,34 +31,40 @@ void main() {
     );
   }
 
-  testWidgets('starts on chat page without bottom navigation and opens drawer menu', (tester) async {
-    final controller = buildController();
-    await controller.load();
+  testWidgets(
+    'starts on chat page without bottom navigation and opens drawer menu',
+    (tester) async {
+      final controller = buildController();
+      await controller.load();
 
-    await tester.pumpWidget(NovelAgentApp(controller: controller));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(NovelAgentApp(controller: controller));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(NavigationBar), findsNothing);
-    expect(find.text('Novel Agent'), findsOneWidget);
-    expect(find.text('世界观'), findsNothing);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Novel Agent'), findsOneWidget);
+      expect(find.text('世界观'), findsNothing);
 
-    await tester.tap(find.byTooltip('打开菜单'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('打开菜单'));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(Drawer), findsOneWidget);
-    expect(find.text('沙盒 / 对话'), findsOneWidget);
-    expect(find.text('世界观'), findsOneWidget);
-    expect(find.text('角色'), findsOneWidget);
-    expect(find.text('记忆'), findsOneWidget);
-    expect(find.text('设置'), findsOneWidget);
-  });
+      expect(find.byType(Drawer), findsOneWidget);
+      expect(find.text('沙盒 / 对话'), findsOneWidget);
+      expect(find.text('世界观'), findsOneWidget);
+      expect(find.text('角色'), findsOneWidget);
+      expect(find.text('记忆'), findsOneWidget);
+      expect(find.text('设置'), findsOneWidget);
+    },
+  );
 
-  testWidgets('can manually switch from system theme to dark mode', (tester) async {
+  testWidgets('can manually switch from system theme to dark mode', (
+    tester,
+  ) async {
     final controller = NovelAgentController(
       repository: FakeNovelAgentRepository(),
       client: OpenAiChatClient(
         httpClient: MockClient(
-          (_) async => http.Response('{"choices":[{"message":{"content":"继续。"}}]}', 200),
+          (_) async =>
+              http.Response('{"choices":[{"message":{"content":"继续。"}}]}', 200),
         ),
       ),
       promptCompiler: const PromptCompiler(),
@@ -74,48 +81,107 @@ void main() {
     await tester.pumpWidget(NovelAgentApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.system);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.system,
+    );
 
     await tester.tap(find.byTooltip('打开菜单'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('深色模式'));
     await tester.pumpAndSettle();
 
-    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.dark);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
   });
 
-  testWidgets('composer can switch speaker between sandbox character and user', (tester) async {
-    final controller = buildController();
-    await controller.load();
+  testWidgets(
+    'dark mode uses warm sleep-friendly colors instead of green accent',
+    (tester) async {
+      final controller = buildController();
+      await controller.load();
+      await controller.updateThemeMode(AppThemeMode.dark);
 
-    await tester.pumpWidget(NovelAgentApp(controller: controller));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(NovelAgentApp(controller: controller));
+      await tester.pumpAndSettle();
 
-    expect(controller.activeCharacter?.name, '林鸦');
-    await tester.tap(find.byKey(const ValueKey('speaker-switcher')));
-    await tester.pumpAndSettle();
-    expect(find.text('我（我自己）'), findsOneWidget);
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.darkTheme?.colorScheme.primary, const Color(0xFFE0A15A));
+      expect(app.darkTheme?.scaffoldBackgroundColor, const Color(0xFF120F0D));
+      expect(
+        app.darkTheme?.inputDecorationTheme.fillColor,
+        const Color(0xFF241E1A),
+      );
+    },
+  );
 
-    await tester.tap(find.text('我（我自己）'));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'composer keeps the speaker switcher compact so the input stays wide',
+    (tester) async {
+      final controller = buildController();
+      await controller.load();
 
-    expect(controller.activeCharacter, isNull);
-    expect(find.text('我'), findsOneWidget);
-  });
+      await tester.pumpWidget(NovelAgentApp(controller: controller));
+      await tester.pumpAndSettle();
 
-  testWidgets('tapping a message avatar opens a centered editable user dialog', (tester) async {
-    final controller = buildController();
-    await controller.load();
-    await controller.sendLocalMessage('用户消息');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('speaker-switcher')),
+          matching: find.byType(IconButton),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('speaker-switcher'))).width,
+        lessThanOrEqualTo(40),
+      );
+      expect(
+        tester.widget<TextField>(find.byType(TextField).first).maxLines,
+        3,
+      );
+    },
+  );
 
-    await tester.pumpWidget(NovelAgentApp(controller: controller));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'composer can switch speaker between sandbox character and user',
+    (tester) async {
+      final controller = buildController();
+      await controller.load();
 
-    await tester.tap(find.byTooltip('打开用户信息'));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(NovelAgentApp(controller: controller));
+      await tester.pumpAndSettle();
 
-    expect(find.text('用户信息'), findsOneWidget);
-    expect(find.text('只保存'), findsOneWidget);
-    expect(find.text('设为我发言'), findsOneWidget);
-  });
+      expect(controller.activeCharacter?.name, '林鸦');
+      await tester.tap(find.byKey(const ValueKey('speaker-switcher')));
+      await tester.pumpAndSettle();
+      expect(find.text('我（我自己）'), findsOneWidget);
+
+      await tester.tap(find.text('我（我自己）'));
+      await tester.pumpAndSettle();
+
+      expect(controller.activeCharacter, isNull);
+      expect(find.byTooltip('切换发言：我'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'tapping a message avatar opens a centered editable user dialog',
+    (tester) async {
+      final controller = buildController();
+      await controller.load();
+      await controller.sendLocalMessage('用户消息');
+
+      await tester.pumpWidget(NovelAgentApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('打开用户信息'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('用户信息'), findsOneWidget);
+      expect(find.text('只保存'), findsOneWidget);
+      expect(find.text('设为我发言'), findsOneWidget);
+    },
+  );
 }
