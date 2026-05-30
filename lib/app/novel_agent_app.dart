@@ -327,6 +327,7 @@ class _ChatPageState extends State<ChatPage> {
           onOpenSettings: () => _openPanel(
             context,
             title: '对话设置',
+            heightFactor: 0.62,
             child: _SettingsPanel(controller: controller),
           ),
           onCompress: () => _confirmCompress(context, controller),
@@ -445,44 +446,9 @@ class _Composer extends StatelessWidget {
                               '切换发言：${controller.activeCharacter?.name ?? controller.userProfile.name}',
                           icon: const Icon(Icons.switch_account),
                           onPressed: () async {
-                            final selected = await showModalBottomSheet<String>(
+                            final selected = await _openSpeakerSheet(
                               context: buttonContext,
-                              showDragHandle: true,
-                              builder: (context) => SafeArea(
-                                child: ListView(
-                                  shrinkWrap: true,
-                                  padding: const EdgeInsets.fromLTRB(
-                                    12,
-                                    0,
-                                    12,
-                                    12,
-                                  ),
-                                  children: [
-                                    ListTile(
-                                      leading: const Icon(Icons.person_outline),
-                                      title: Text(
-                                        '${controller.userProfile.name}（我自己）',
-                                      ),
-                                      onTap: () =>
-                                          Navigator.of(context).pop('__user__'),
-                                    ),
-                                    for (final item in controller.characters)
-                                      ListTile(
-                                        leading: _Avatar(
-                                          path: item.avatarPath,
-                                          label: item.name,
-                                          size: 32,
-                                        ),
-                                        title: Text(item.name),
-                                        subtitle: Text(
-                                          '${item.role} · ${item.visibility.label}',
-                                        ),
-                                        onTap: () =>
-                                            Navigator.of(context).pop(item.id),
-                                      ),
-                                  ],
-                                ),
-                              ),
+                              controller: controller,
                             );
                             if (selected == null) {
                               return;
@@ -1289,58 +1255,17 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   Widget build(BuildContext context) {
     return _SheetList(
       children: [
-        TextField(
-          controller: _baseUrl,
-          decoration: const InputDecoration(labelText: 'OPENAI_BASE_URL'),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _apiKey,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'OPENAI_API_KEY'),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _model,
-          decoration: const InputDecoration(labelText: '对话模型'),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _summaryModel,
-          decoration: const InputDecoration(labelText: '总结模型'),
-        ),
-        const SizedBox(height: 8),
         SwitchListTile(
           value: _stream,
           onChanged: (value) => setState(() => _stream = value),
           title: const Text('流式输出'),
+          dense: true,
+          visualDensity: VisualDensity.compact,
           contentPadding: EdgeInsets.zero,
         ),
         _NumberSlider(
-          label: 'temperature ${_temperature.toStringAsFixed(2)}',
-          value: _temperature,
-          min: 0,
-          max: 2,
-          divisions: 40,
-          onChanged: (v) => setState(() => _temperature = v),
-        ),
-        _NumberSlider(
-          label: 'top_p ${_topP.toStringAsFixed(2)}',
-          value: _topP,
-          min: 0,
-          max: 1,
-          divisions: 20,
-          onChanged: (v) => setState(() => _topP = v),
-        ),
-        _NumberSlider(
-          label: 'max_tokens ${_maxTokens.round()}',
-          value: _maxTokens,
-          min: 256,
-          max: 8192,
-          divisions: 31,
-          onChanged: (v) => setState(() => _maxTokens = v),
-        ),
-        _NumberSlider(
+          key: const ValueKey('context-window-slider'),
+          icon: Icons.history_outlined,
           label: _contextLimit < 0
               ? '上下文：无限制'
               : '上下文：最近 ${_contextLimit.round()} 条',
@@ -1351,12 +1276,71 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           onChanged: (v) => setState(() => _contextLimit = v.roundToDouble()),
         ),
         _NumberSlider(
+          icon: Icons.thermostat_outlined,
+          label: 'temperature ${_temperature.toStringAsFixed(2)}',
+          value: _temperature,
+          min: 0,
+          max: 2,
+          divisions: 40,
+          onChanged: (v) => setState(() => _temperature = v),
+        ),
+        _NumberSlider(
+          icon: Icons.compress_outlined,
           label: '总结门限 ${_summaryThreshold.round()} tokens',
           value: _summaryThreshold,
           min: 20000,
           max: 200000,
           divisions: 18,
           onChanged: (v) => setState(() => _summaryThreshold = v),
+        ),
+        ExpansionTile(
+          key: const ValueKey('advanced-provider-settings'),
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: EdgeInsets.zero,
+          visualDensity: VisualDensity.compact,
+          leading: const Icon(Icons.tune_outlined),
+          title: const Text('高级参数'),
+          children: [
+            TextField(
+              controller: _baseUrl,
+              decoration: const InputDecoration(labelText: 'OPENAI_BASE_URL'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _apiKey,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'OPENAI_API_KEY'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _model,
+              decoration: const InputDecoration(labelText: '对话模型'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _summaryModel,
+              decoration: const InputDecoration(labelText: '总结模型'),
+            ),
+            const SizedBox(height: 8),
+            _NumberSlider(
+              icon: Icons.scatter_plot_outlined,
+              label: 'top_p ${_topP.toStringAsFixed(2)}',
+              value: _topP,
+              min: 0,
+              max: 1,
+              divisions: 20,
+              onChanged: (v) => setState(() => _topP = v),
+            ),
+            _NumberSlider(
+              icon: Icons.data_object,
+              label: 'max_tokens ${_maxTokens.round()}',
+              value: _maxTokens,
+              min: 256,
+              max: 8192,
+              divisions: 31,
+              onChanged: (v) => setState(() => _maxTokens = v),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         FilledButton.icon(
@@ -1386,6 +1370,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
 
 class _NumberSlider extends StatelessWidget {
   const _NumberSlider({
+    super.key,
+    required this.icon,
     required this.label,
     required this.value,
     required this.min,
@@ -1394,6 +1380,7 @@ class _NumberSlider extends StatelessWidget {
     required this.onChanged,
   });
 
+  final IconData icon;
   final String label;
   final double value;
   final double min;
@@ -1403,20 +1390,100 @@ class _NumberSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Text(label, style: Theme.of(context).textTheme.labelMedium),
-        Slider(
-          value: value.clamp(min, max).toDouble(),
-          min: min,
-          max: max,
-          divisions: divisions,
-          onChanged: onChanged,
+        Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 112,
+          child: Text(label, style: Theme.of(context).textTheme.labelMedium),
+        ),
+        Expanded(
+          child: Slider(
+            value: value.clamp(min, max).toDouble(),
+            min: min,
+            max: max,
+            divisions: divisions,
+            onChanged: onChanged,
+          ),
         ),
       ],
     );
   }
+}
+
+Future<String?> _openSpeakerSheet({
+  required BuildContext context,
+  required NovelAgentController controller,
+}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) {
+      final participants = controller.characters;
+      return FractionallySizedBox(
+        key: const ValueKey('speaker-switcher-sheet'),
+        heightFactor: 0.46,
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '切换发言',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '关闭',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              ListTile(
+                dense: true,
+                visualDensity: VisualDensity.compact,
+                leading: const Icon(Icons.person_outline),
+                title: Text('${controller.userProfile.name}（我自己）'),
+                trailing: controller.activeCharacter == null
+                    ? const Icon(Icons.check, size: 18)
+                    : null,
+                onTap: () => Navigator.of(context).pop('__user__'),
+              ),
+              for (final item in participants)
+                ListTile(
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                  leading: _Avatar(
+                    path: item.avatarPath,
+                    label: item.name,
+                    size: 30,
+                  ),
+                  title: Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    '${item.role} · ${item.visibility.label}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: controller.activeCharacterId == item.id
+                      ? const Icon(Icons.check, size: 18)
+                      : null,
+                  onTap: () => Navigator.of(context).pop(item.id),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _EmptyChat extends StatelessWidget {
@@ -1918,6 +1985,7 @@ Future<void> _openPanel(
   BuildContext context, {
   required String title,
   required Widget child,
+  double heightFactor = 0.88,
 }) async {
   final scaffold = Scaffold.maybeOf(context);
   if (scaffold?.isDrawerOpen ?? false) {
@@ -1929,7 +1997,8 @@ Future<void> _openPanel(
     showDragHandle: true,
     builder: (context) {
       return FractionallySizedBox(
-        heightFactor: 0.88,
+        key: ValueKey('panel-$title'),
+        heightFactor: heightFactor,
         child: Column(
           children: [
             Padding(

@@ -166,6 +166,55 @@ void main() {
     },
   );
 
+  testWidgets('speaker switcher opens a compact bottom sheet', (tester) async {
+    final controller = buildController();
+    await controller.load();
+
+    await tester.pumpWidget(NovelAgentApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('speaker-switcher')));
+    await tester.pumpAndSettle();
+
+    final sheet = find.byKey(const ValueKey('speaker-switcher-sheet'));
+    expect(sheet, findsOneWidget);
+    expect(tester.getSize(sheet).height, lessThanOrEqualTo(300));
+    expect(find.text('切换发言'), findsOneWidget);
+    expect(find.text('我（我自己）'), findsOneWidget);
+  });
+
+  testWidgets(
+    'composer settings sheet keeps core controls visible and hides advanced fields',
+    (tester) async {
+      final controller = buildController();
+      await controller.load();
+
+      await tester.pumpWidget(NovelAgentApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('对话设置'));
+      await tester.pumpAndSettle();
+
+      final panel = find.byKey(const ValueKey('panel-对话设置'));
+      expect(panel, findsOneWidget);
+      expect(tester.getSize(panel).height, lessThanOrEqualTo(390));
+      expect(find.text('流式输出'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('context-window-slider')),
+        findsOneWidget,
+      );
+      expect(find.text('高级参数'), findsOneWidget);
+      expect(find.text('OPENAI_BASE_URL'), findsNothing);
+
+      await tester.tap(
+        find.byKey(const ValueKey('advanced-provider-settings')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('OPENAI_BASE_URL'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'tapping a message avatar opens a centered editable user dialog',
     (tester) async {
