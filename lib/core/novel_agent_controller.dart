@@ -52,6 +52,7 @@ class NovelAgentController extends ChangeNotifier {
   String? _errorMessage;
   bool _loaded = false;
   int _generationEpoch = 0;
+  bool _isRecoveringPending = false;
 
   AppThemeMode get themeMode => _settings.themeMode;
   List<Sandbox> get sandboxes => _sandboxes;
@@ -106,6 +107,52 @@ class NovelAgentController extends ChangeNotifier {
     _recalculateEstimatedContextTokens();
     _loaded = true;
     notifyListeners();
+  }
+
+  Future<void> recoverInterruptedGeneration() async {
+    if (!_loaded || _isLoading || _isRecoveringPending) {
+      return;
+    }
+    final pending = await _repository.loadPendingGeneration();
+    if (pending == null) {
+      return;
+    }
+    if (pending.sandboxId != _currentSandboxId ||
+        pending.conversationId != _currentConversationId) {
+      return;
+    }
+    final index = _messages.indexWhere(
+      (message) => message.id == pending.userMessageId,
+    );
+    if (index < 0 || _messages[index].role != ChatRole.user) {
+      await _repository.savePendingGeneration(null);
+      return;
+    }
+    final userMessage = _messages[index];
+    final hasCompletedAssistant = _messages
+        .skip(index + 1)
+        .any(
+          (message) =>
+              message.role == ChatRole.assistant &&
+              message.content.trim().isNotEmpty,
+        );
+    if (hasCompletedAssistant) {
+      await _repository.savePendingGeneration(null);
+      return;
+    }
+
+    _isRecoveringPending = true;
+    _messages = _messages.take(index + 1).toList();
+    _syncCurrentConversation();
+    _errorMessage = '正在恢复上次未完成的回复。';
+    _recalculateEstimatedContextTokens();
+    await _persistConversationProgress();
+    notifyListeners();
+    try {
+      await _generateAssistantForUserMessage(userMessage);
+    } finally {
+      _isRecoveringPending = false;
+    }
   }
 
   void loadSeedData({
@@ -534,6 +581,7 @@ class NovelAgentController extends ChangeNotifier {
     _lastUsage = const ChatUsage();
     _recalculateEstimatedContextTokens();
     await _persist();
+    await _savePendingGeneration(userMessage);
     notifyListeners();
 
     await _autoCompressIfNeeded();
@@ -542,11 +590,14 @@ class NovelAgentController extends ChangeNotifier {
     );
 
     try {
-      await _completeFromUserMessage(
+      final completed = await _completeFromUserMessage(
         userMessage: userMessage,
         priorMessages: priorMessages,
         generationEpoch: generationEpoch,
       );
+      if (completed) {
+        await _repository.savePendingGeneration(null);
+      }
       _recalculateEstimatedContextTokens();
       await _persist();
     } catch (error) {
@@ -570,13 +621,17 @@ class NovelAgentController extends ChangeNotifier {
     _errorMessage = null;
     _lastUsage = const ChatUsage();
     await _persist();
+    await _savePendingGeneration(userMessage);
     notifyListeners();
     try {
-      await _completeFromUserMessage(
+      final completed = await _completeFromUserMessage(
         userMessage: userMessage,
         priorMessages: priorMessages,
         generationEpoch: generationEpoch,
       );
+      if (completed) {
+        await _repository.savePendingGeneration(null);
+      }
       _recalculateEstimatedContextTokens();
       await _persist();
     } catch (error) {
@@ -588,7 +643,7 @@ class NovelAgentController extends ChangeNotifier {
     }
   }
 
-  Future<void> _completeFromUserMessage({
+  Future<bool> _completeFromUserMessage({
     required ChatMessage userMessage,
     required List<ChatMessage> priorMessages,
     required int generationEpoch,
@@ -608,12 +663,11 @@ class NovelAgentController extends ChangeNotifier {
       ...pack.messages,
     ]);
     if (_config.stream) {
-      await _sendStreaming(pack, estimatedUsage, generationEpoch);
-      return;
+      return _sendStreaming(pack, estimatedUsage, generationEpoch);
     }
     final result = await _client.completeWithUsage(config: _config, pack: pack);
     if (generationEpoch != _generationEpoch) {
-      return;
+      return false;
     }
     final usage = result.usage ?? estimatedUsage;
     _lastUsage = usage;
@@ -631,9 +685,10 @@ class NovelAgentController extends ChangeNotifier {
       ),
     ];
     _syncCurrentConversation();
+    return true;
   }
 
-  Future<void> _sendStreaming(
+  Future<bool> _sendStreaming(
     PromptPack pack,
     ChatUsage estimatedUsage,
     int generationEpoch,
@@ -661,7 +716,7 @@ class NovelAgentController extends ChangeNotifier {
       pack: pack,
     )) {
       if (generationEpoch != _generationEpoch) {
-        return;
+        return false;
       }
       if (event.usage != null) {
         _lastUsage = event.usage!;
@@ -694,6 +749,7 @@ class NovelAgentController extends ChangeNotifier {
       _lastUsage = estimatedUsage.copyWithEstimatedCompletion(assistantText);
     }
     await _persistConversationProgress();
+    return true;
   }
 
   Future<void> cancelActiveOperation() async {
@@ -708,6 +764,7 @@ class NovelAgentController extends ChangeNotifier {
       _messages = _messages.take(_messages.length - 1).toList();
       _syncCurrentConversation();
     }
+    await _repository.savePendingGeneration(null);
     await _persist();
     notifyListeners();
   }
@@ -1187,6 +1244,25 @@ class NovelAgentController extends ChangeNotifier {
       sandboxId,
       conversationId,
       _messages,
+    );
+  }
+
+  Future<void> _savePendingGeneration(ChatMessage userMessage) async {
+    final sandboxId = _currentSandboxId;
+    final conversationId = _currentConversationId;
+    final userMessageId = userMessage.id;
+    if (sandboxId == null || conversationId == null || userMessageId == null) {
+      return;
+    }
+    await _repository.savePendingGeneration(
+      PendingGeneration(
+        sandboxId: sandboxId,
+        conversationId: conversationId,
+        userMessageId: userMessageId,
+        userContent: userMessage.content,
+        imagePaths: userMessage.imagePaths,
+        createdAt: userMessage.createdAt,
+      ),
     );
   }
 

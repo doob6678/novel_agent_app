@@ -20,11 +20,11 @@ enum MemoryTarget {
   plot;
 
   String get label => switch (this) {
-        MemoryTarget.world => '世界观',
-        MemoryTarget.character => '角色',
-        MemoryTarget.user => '用户偏好',
-        MemoryTarget.plot => '情节',
-      };
+    MemoryTarget.world => '世界观',
+    MemoryTarget.character => '角色',
+    MemoryTarget.user => '用户偏好',
+    MemoryTarget.plot => '情节',
+  };
 }
 
 enum MemoryStatus {
@@ -33,10 +33,10 @@ enum MemoryStatus {
   rejected;
 
   String get label => switch (this) {
-        MemoryStatus.pending => '待确认',
-        MemoryStatus.approved => '已确认',
-        MemoryStatus.rejected => '已拒绝',
-      };
+    MemoryStatus.pending => '待确认',
+    MemoryStatus.approved => '已确认',
+    MemoryStatus.rejected => '已拒绝',
+  };
 }
 
 enum CharacterVisibility {
@@ -45,10 +45,10 @@ enum CharacterVisibility {
   private;
 
   String get label => switch (this) {
-        CharacterVisibility.public => '公开',
-        CharacterVisibility.limited => '有限可见',
-        CharacterVisibility.private => '私密',
-      };
+    CharacterVisibility.public => '公开',
+    CharacterVisibility.limited => '有限可见',
+    CharacterVisibility.private => '私密',
+  };
 }
 
 enum AppThemeMode {
@@ -57,10 +57,10 @@ enum AppThemeMode {
   dark;
 
   String get label => switch (this) {
-        AppThemeMode.system => '跟随系统',
-        AppThemeMode.light => '浅色',
-        AppThemeMode.dark => '深色',
-      };
+    AppThemeMode.system => '跟随系统',
+    AppThemeMode.light => '浅色',
+    AppThemeMode.dark => '深色',
+  };
 }
 
 class AppSettings {
@@ -72,10 +72,7 @@ class AppSettings {
   final AppThemeMode themeMode;
   final String? activeSandboxId;
 
-  AppSettings copyWith({
-    AppThemeMode? themeMode,
-    String? activeSandboxId,
-  }) {
+  AppSettings copyWith({AppThemeMode? themeMode, String? activeSandboxId}) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
       activeSandboxId: activeSandboxId ?? this.activeSandboxId,
@@ -83,10 +80,7 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'themeMode': themeMode.name,
-      'activeSandboxId': activeSandboxId,
-    };
+    return {'themeMode': themeMode.name, 'activeSandboxId': activeSandboxId};
   }
 
   static AppSettings fromJson(Map<dynamic, dynamic> json) {
@@ -96,6 +90,47 @@ class AppSettings {
         orElse: () => AppThemeMode.system,
       ),
       activeSandboxId: json['activeSandboxId'] as String?,
+    );
+  }
+}
+
+class PendingGeneration {
+  const PendingGeneration({
+    required this.sandboxId,
+    required this.conversationId,
+    required this.userMessageId,
+    this.userContent = '',
+    this.imagePaths = const [],
+    this.createdAt,
+  });
+
+  final String sandboxId;
+  final String conversationId;
+  final String userMessageId;
+  final String userContent;
+  final List<String> imagePaths;
+  final DateTime? createdAt;
+
+  Map<String, dynamic> toJson() {
+    return {
+      'sandboxId': sandboxId,
+      'conversationId': conversationId,
+      'userMessageId': userMessageId,
+      'userContent': userContent,
+      'imagePaths': imagePaths,
+      'createdAt': (createdAt ?? DateTime.now()).toIso8601String(),
+    };
+  }
+
+  static PendingGeneration fromJson(Map<dynamic, dynamic> json) {
+    return PendingGeneration(
+      sandboxId: json['sandboxId'] as String? ?? '',
+      conversationId: json['conversationId'] as String? ?? '',
+      userMessageId: json['userMessageId'] as String? ?? '',
+      userContent: json['userContent'] as String? ?? '',
+      imagePaths: (json['imagePaths'] as List<dynamic>? ?? const [])
+          .cast<String>(),
+      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
     );
   }
 }
@@ -201,7 +236,8 @@ class ChatMessage {
       content: content ?? this.content,
       createdAt: createdAt ?? this.createdAt,
       speakerId: speakerId ?? this.speakerId,
-      visibleToCharacterIds: visibleToCharacterIds ?? this.visibleToCharacterIds,
+      visibleToCharacterIds:
+          visibleToCharacterIds ?? this.visibleToCharacterIds,
       imagePaths: imagePaths ?? this.imagePaths,
       promptTokens: promptTokens ?? this.promptTokens,
       completionTokens: completionTokens ?? this.completionTokens,
@@ -229,10 +265,15 @@ class ChatMessage {
       id: json['id'] as String?,
       role: ChatRole.fromWireName(json['role'] as String? ?? 'user'),
       content: json['content'] as String? ?? '',
-      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+      createdAt:
+          DateTime.tryParse(json['createdAt'] as String? ?? '') ??
+          DateTime.now(),
       speakerId: json['speakerId'] as String?,
-      visibleToCharacterIds: (json['visibleToCharacterIds'] as List<dynamic>? ?? const []).cast<String>(),
-      imagePaths: (json['imagePaths'] as List<dynamic>? ?? const []).cast<String>(),
+      visibleToCharacterIds:
+          (json['visibleToCharacterIds'] as List<dynamic>? ?? const [])
+              .cast<String>(),
+      imagePaths: (json['imagePaths'] as List<dynamic>? ?? const [])
+          .cast<String>(),
       promptTokens: json['promptTokens'] as int?,
       completionTokens: json['completionTokens'] as int?,
       totalTokens: json['totalTokens'] as int?,
@@ -366,7 +407,8 @@ class CharacterCard {
         (visibility) => visibility.name == json['visibility'],
         orElse: () => CharacterVisibility.limited,
       ),
-      visibleMemoryIds: (json['visibleMemoryIds'] as List<dynamic>? ?? const []).cast<String>(),
+      visibleMemoryIds: (json['visibleMemoryIds'] as List<dynamic>? ?? const [])
+          .cast<String>(),
     );
   }
 }
@@ -436,16 +478,15 @@ class MemoryItem {
       ),
       targetId: json['targetId'] as String?,
       confidence: (json['confidence'] as num?)?.toDouble() ?? 1,
-      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+      createdAt:
+          DateTime.tryParse(json['createdAt'] as String? ?? '') ??
+          DateTime.now(),
     );
   }
 }
 
 class PromptPack {
-  const PromptPack({
-    required this.systemPrompt,
-    required this.messages,
-  });
+  const PromptPack({required this.systemPrompt, required this.messages});
 
   final String systemPrompt;
   final List<ChatMessage> messages;
@@ -503,7 +544,8 @@ class ProviderConfig {
       stream: stream ?? this.stream,
       contextMessageLimit: contextMessageLimit ?? this.contextMessageLimit,
       summaryModel: summaryModel ?? this.summaryModel,
-      summaryThresholdTokens: summaryThresholdTokens ?? this.summaryThresholdTokens,
+      summaryThresholdTokens:
+          summaryThresholdTokens ?? this.summaryThresholdTokens,
     );
   }
 
@@ -690,8 +732,14 @@ class Sandbox {
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '默认沙盒',
       providerConfig: json['providerConfig'] is Map
-          ? ProviderConfig.fromJson(json['providerConfig'] as Map<dynamic, dynamic>)
-          : const ProviderConfig(baseUrl: ProviderConfig.defaultBaseUrl, apiKey: '', model: ProviderConfig.defaultModel),
+          ? ProviderConfig.fromJson(
+              json['providerConfig'] as Map<dynamic, dynamic>,
+            )
+          : const ProviderConfig(
+              baseUrl: ProviderConfig.defaultBaseUrl,
+              apiKey: '',
+              model: ProviderConfig.defaultModel,
+            ),
       userProfile: json['userProfile'] is Map
           ? UserProfile.fromJson(json['userProfile'] as Map<dynamic, dynamic>)
           : const UserProfile(),
@@ -751,21 +799,14 @@ class ChatUsage {
 }
 
 class ChatCompletionResult {
-  const ChatCompletionResult({
-    required this.content,
-    this.usage,
-  });
+  const ChatCompletionResult({required this.content, this.usage});
 
   final String content;
   final ChatUsage? usage;
 }
 
 class ChatStreamEvent {
-  const ChatStreamEvent({
-    this.delta = '',
-    this.usage,
-    this.isDone = false,
-  });
+  const ChatStreamEvent({this.delta = '', this.usage, this.isDone = false});
 
   final String delta;
   final ChatUsage? usage;

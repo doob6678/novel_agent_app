@@ -320,6 +320,82 @@ void main() {
     client.finish();
     await pending;
   });
+
+  test(
+    'recoverInterruptedGeneration resumes a persisted pending reply',
+    () async {
+      final repository = FakeNovelAgentRepository();
+      final now = DateTime(2026, 5, 31);
+      const userMessage = ChatMessage(
+        id: 'user-pending-1',
+        role: ChatRole.user,
+        content: '后台时这条生成断了',
+        createdAt: null,
+      );
+      repository.settings = const AppSettings(activeSandboxId: 'sandbox-1');
+      repository.sandboxes = [
+        Sandbox(
+          id: 'sandbox-1',
+          name: '后台恢复沙盒',
+          providerConfig: const ProviderConfig(
+            baseUrl: 'https://api.example.com/v1',
+            apiKey: 'test-key',
+            model: 'gpt-5.5',
+            stream: false,
+          ),
+          userProfile: const UserProfile(name: '我'),
+          world: const WorldBible(title: '后台世界', summary: '恢复测试'),
+          characters: const [],
+          memories: const [],
+          conversations: [
+            Conversation(
+              id: 'conversation-1',
+              name: '主线',
+              messages: [userMessage],
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+          activeConversationId: 'conversation-1',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ];
+      repository.pendingGeneration = const PendingGeneration(
+        sandboxId: 'sandbox-1',
+        conversationId: 'conversation-1',
+        userMessageId: 'user-pending-1',
+        userContent: '后台时这条生成断了',
+      );
+      final controller = NovelAgentController(
+        repository: repository,
+        client: OpenAiChatClient(
+          httpClient: MockClient((request) async {
+            return http.Response(
+              '{"choices":[{"message":{"content":"恢复后的回复"}}]}',
+              200,
+              headers: const {'content-type': 'application/json'},
+            );
+          }),
+        ),
+        promptCompiler: const PromptCompiler(recentMessageLimit: 8),
+        memoryExtractor: MemoryExtractor(),
+        initialConfig: const ProviderConfig(
+          baseUrl: 'https://api.example.com/v1',
+          apiKey: 'test-key',
+          model: 'gpt-5.5',
+          stream: false,
+        ),
+      );
+
+      await controller.load();
+      await controller.recoverInterruptedGeneration();
+
+      expect(controller.messages.last.role, ChatRole.assistant);
+      expect(controller.messages.last.content, '恢复后的回复');
+      expect(repository.pendingGeneration, isNull);
+    },
+  );
 }
 
 class _ManualStreamClient extends http.BaseClient {

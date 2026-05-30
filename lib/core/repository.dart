@@ -16,6 +16,8 @@ abstract class NovelAgentRepository {
     String conversationId,
     List<ChatMessage> value,
   );
+  Future<PendingGeneration?> loadPendingGeneration();
+  Future<void> savePendingGeneration(PendingGeneration? value);
   Future<ProviderConfig?> loadProviderConfig();
   Future<void> saveProviderConfig(ProviderConfig value);
   Future<UserProfile?> loadUserProfile();
@@ -42,6 +44,7 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
   static const messagesKey = 'messages';
   static const memoriesKey = 'memories';
   static const conversationMessagesPrefix = 'conversation_messages';
+  static const pendingGenerationKey = 'pending_generation';
 
   String _conversationMessagesKey(String sandboxId, String conversationId) {
     return '${conversationMessagesPrefix}_${sandboxId}_$conversationId';
@@ -185,6 +188,24 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
         conversationId == Conversation.defaultConversationId) {
       await saveMessages(value);
     }
+  }
+
+  @override
+  Future<PendingGeneration?> loadPendingGeneration() async {
+    final value = _box.get(pendingGenerationKey);
+    if (value is Map) {
+      return PendingGeneration.fromJson(value);
+    }
+    return null;
+  }
+
+  @override
+  Future<void> savePendingGeneration(PendingGeneration? value) async {
+    if (value == null) {
+      await _box.delete(pendingGenerationKey);
+      return;
+    }
+    await _box.put(pendingGenerationKey, value.toJson());
   }
 
   List<Sandbox> _stripConversationMessages(List<Sandbox> value) {

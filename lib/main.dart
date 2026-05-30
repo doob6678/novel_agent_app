@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'app/bootstrap.dart';
@@ -26,7 +28,11 @@ class _NovelAgentBootstrapShellState extends State<NovelAgentBootstrapShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _controllerFuture = NovelAgentBootstrap.createController();
+    _controllerFuture = NovelAgentBootstrap.createController()
+      ..then((controller) {
+        _controller = controller;
+        unawaited(controller.recoverInterruptedGeneration());
+      });
   }
 
   @override
@@ -41,9 +47,15 @@ class _NovelAgentBootstrapShellState extends State<NovelAgentBootstrapShell>
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
-      _controller?.flush();
+      unawaited(_controller?.flush());
     } else if (state == AppLifecycleState.resumed) {
-      _controller?.refreshFromRepository();
+      final controller = _controller;
+      if (controller != null) {
+        unawaited(() async {
+          await controller.refreshFromRepository();
+          await controller.recoverInterruptedGeneration();
+        }());
+      }
     }
   }
 

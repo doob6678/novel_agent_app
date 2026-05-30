@@ -19,6 +19,7 @@ class FakeNovelAgentRepository implements NovelAgentRepository {
   List<ChatMessage> messages = const [];
   List<MemoryItem> memories = const [];
   List<Sandbox> sandboxes = const [];
+  PendingGeneration? pendingGeneration;
   final Map<String, List<ChatMessage>> conversationMessages = {};
 
   String _conversationKey(String sandboxId, String conversationId) {
@@ -72,6 +73,14 @@ class FakeNovelAgentRepository implements NovelAgentRepository {
         conversationId == Conversation.defaultConversationId) {
       messages = value;
     }
+  }
+
+  @override
+  Future<PendingGeneration?> loadPendingGeneration() async => pendingGeneration;
+
+  @override
+  Future<void> savePendingGeneration(PendingGeneration? value) async {
+    pendingGeneration = value;
   }
 
   @override
