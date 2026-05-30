@@ -317,4 +317,47 @@ void main() {
       expect(find.text('设为我发言'), findsOneWidget);
     },
   );
+
+  testWidgets('world panel shows and saves structured state ledger', (
+    tester,
+  ) async {
+    final controller = buildController();
+    await controller.load();
+    await controller.updateWorld(
+      controller.world.copyWith(
+        stateLedger: const WorldStateLedger(
+          assets: ['银币120枚'],
+          forces: ['弓兵10名'],
+          casualties: ['阵亡2名'],
+          tasks: ['修复北墙'],
+          enemies: ['兽人斥候首领已死亡'],
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(NovelAgentApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('打开菜单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('世界观'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('world-ledger-assets-field')),
+      findsOneWidget,
+    );
+    expect(find.text('银币120枚'), findsOneWidget);
+    expect(find.text('弓兵10名'), findsOneWidget);
+    expect(find.text('阵亡2名'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('world-ledger-assets-field')),
+      '银币200枚\n煤晶5块',
+    );
+    await tester.tap(find.byKey(const ValueKey('world-save-button')));
+    await tester.pumpAndSettle();
+
+    expect(controller.world.stateLedger.assets, ['银币200枚', '煤晶5块']);
+  });
 }

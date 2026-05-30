@@ -741,6 +741,16 @@ class _WorldPanelState extends State<_WorldPanel> {
   late final TextEditingController _naturalBackground;
   late final TextEditingController _scene;
   late final TextEditingController _rules;
+  late final TextEditingController _ledgerAssets;
+  late final TextEditingController _ledgerForces;
+  late final TextEditingController _ledgerCasualties;
+  late final TextEditingController _ledgerTasks;
+  late final TextEditingController _ledgerFactions;
+  late final TextEditingController _ledgerEnemies;
+  late final TextEditingController _ledgerLocations;
+  late final TextEditingController _ledgerCompanies;
+  late final TextEditingController _ledgerEntities;
+  late final TextEditingController _ledgerNotes;
   final _generatePrompt = TextEditingController();
 
   @override
@@ -752,6 +762,36 @@ class _WorldPanelState extends State<_WorldPanel> {
     _naturalBackground = TextEditingController(text: world.narrativeBackground);
     _scene = TextEditingController(text: world.currentScene);
     _rules = TextEditingController(text: world.rules.join('\n'));
+    _ledgerAssets = TextEditingController(
+      text: world.stateLedger.assets.join('\n'),
+    );
+    _ledgerForces = TextEditingController(
+      text: world.stateLedger.forces.join('\n'),
+    );
+    _ledgerCasualties = TextEditingController(
+      text: world.stateLedger.casualties.join('\n'),
+    );
+    _ledgerTasks = TextEditingController(
+      text: world.stateLedger.tasks.join('\n'),
+    );
+    _ledgerFactions = TextEditingController(
+      text: world.stateLedger.factions.join('\n'),
+    );
+    _ledgerEnemies = TextEditingController(
+      text: world.stateLedger.enemies.join('\n'),
+    );
+    _ledgerLocations = TextEditingController(
+      text: world.stateLedger.locations.join('\n'),
+    );
+    _ledgerCompanies = TextEditingController(
+      text: world.stateLedger.companies.join('\n'),
+    );
+    _ledgerEntities = TextEditingController(
+      text: world.stateLedger.entities.join('\n'),
+    );
+    _ledgerNotes = TextEditingController(
+      text: world.stateLedger.notes.join('\n'),
+    );
   }
 
   @override
@@ -761,105 +801,192 @@ class _WorldPanelState extends State<_WorldPanel> {
     _naturalBackground.dispose();
     _scene.dispose();
     _rules.dispose();
+    _ledgerAssets.dispose();
+    _ledgerForces.dispose();
+    _ledgerCasualties.dispose();
+    _ledgerTasks.dispose();
+    _ledgerFactions.dispose();
+    _ledgerEnemies.dispose();
+    _ledgerLocations.dispose();
+    _ledgerCompanies.dispose();
+    _ledgerEntities.dispose();
+    _ledgerNotes.dispose();
     _generatePrompt.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return _SheetList(
+    return Column(
       children: [
-        TextField(
-          controller: _title,
-          decoration: const InputDecoration(labelText: '世界名称'),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _summary,
-          maxLines: 4,
-          decoration: const InputDecoration(labelText: '世界摘要'),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _naturalBackground,
-          maxLines: 4,
-          decoration: const InputDecoration(labelText: '自然背景'),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _scene,
-          maxLines: 3,
-          decoration: const InputDecoration(labelText: '当前场景'),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _rules,
-          maxLines: 5,
-          decoration: const InputDecoration(labelText: '硬规则，每行一条'),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _generatePrompt,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: '输入需求，AI 生成/补充世界观和角色',
-            hintText: '例如：边境领主，有兵种、贵族敌人、财富和阵亡记录',
+        Expanded(
+          child: _SheetList(
+            children: [
+              TextField(
+                controller: _title,
+                decoration: const InputDecoration(labelText: '世界名称'),
+              ),
+              const SizedBox(height: 14),
+              Text('世界状态台账', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              _LedgerField(
+                key: const ValueKey('world-ledger-assets-field'),
+                controller: _ledgerAssets,
+                label: '资产/持有物',
+              ),
+              const SizedBox(height: 8),
+              _LedgerField(
+                key: const ValueKey('world-ledger-forces-field'),
+                controller: _ledgerForces,
+                label: '兵力/人员',
+              ),
+              const SizedBox(height: 8),
+              _LedgerField(
+                key: const ValueKey('world-ledger-casualties-field'),
+                controller: _ledgerCasualties,
+                label: '阵亡/损失',
+              ),
+              const SizedBox(height: 8),
+              _LedgerField(
+                key: const ValueKey('world-ledger-tasks-field'),
+                controller: _ledgerTasks,
+                label: '任务/计划',
+              ),
+              const SizedBox(height: 8),
+              _LedgerField(
+                key: const ValueKey('world-ledger-factions-field'),
+                controller: _ledgerFactions,
+                label: '阵营/势力',
+              ),
+              const SizedBox(height: 8),
+              _LedgerField(
+                key: const ValueKey('world-ledger-enemies-field'),
+                controller: _ledgerEnemies,
+                label: '敌人/威胁',
+              ),
+              const SizedBox(height: 8),
+              _LedgerField(
+                key: const ValueKey('world-ledger-locations-field'),
+                controller: _ledgerLocations,
+                label: '地点',
+              ),
+              const SizedBox(height: 8),
+              _LedgerField(
+                key: const ValueKey('world-ledger-companies-field'),
+                controller: _ledgerCompanies,
+                label: '公司/组织',
+              ),
+              const SizedBox(height: 8),
+              _LedgerField(
+                key: const ValueKey('world-ledger-entities-field'),
+                controller: _ledgerEntities,
+                label: '实体/规则对象',
+              ),
+              const SizedBox(height: 8),
+              _LedgerField(
+                key: const ValueKey('world-ledger-notes-field'),
+                controller: _ledgerNotes,
+                label: '其他状态',
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _summary,
+                maxLines: 4,
+                decoration: const InputDecoration(labelText: '世界摘要'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _naturalBackground,
+                maxLines: 4,
+                decoration: const InputDecoration(labelText: '自然背景'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _scene,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: '当前场景'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _rules,
+                maxLines: 5,
+                decoration: const InputDecoration(labelText: '硬规则，每行一条'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _generatePrompt,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: '输入需求，AI 生成/补充世界观和角色',
+                  hintText: '例如：边境领主，有兵种、贵族敌人、财富和阵亡记录',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: widget.controller.isLoading
+                          ? null
+                          : () async {
+                              await widget.controller
+                                  .generateScenarioFromPrompt(
+                                    _generatePrompt.text,
+                                    append: false,
+                                  );
+                              _syncFromController();
+                            },
+                      icon: const Icon(Icons.auto_fix_high_outlined),
+                      label: const Text('生成设定'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: widget.controller.isLoading
+                          ? null
+                          : () async {
+                              await widget.controller
+                                  .generateScenarioFromPrompt(
+                                    _generatePrompt.text,
+                                  );
+                              _syncFromController();
+                            },
+                      icon: const Icon(Icons.add_link_outlined),
+                      label: const Text('补充上一版'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: widget.controller.isLoading
-                    ? null
-                    : () async {
-                        await widget.controller.generateScenarioFromPrompt(
-                          _generatePrompt.text,
-                          append: false,
-                        );
-                        _syncFromController();
-                      },
-                icon: const Icon(Icons.auto_fix_high_outlined),
-                label: const Text('生成设定'),
-              ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              key: const ValueKey('world-save-button'),
+              onPressed: () async {
+                await widget.controller.updateWorld(
+                  widget.controller.world.copyWith(
+                    title: _title.text.trim(),
+                    summary: _summary.text.trim(),
+                    narrativeBackground: _naturalBackground.text.trim(),
+                    currentScene: _scene.text.trim(),
+                    rules: _rules.text
+                        .split('\n')
+                        .map((line) => line.trim())
+                        .where((line) => line.isNotEmpty)
+                        .toList(),
+                    stateLedger: _readLedger(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('保存世界观'),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: widget.controller.isLoading
-                    ? null
-                    : () async {
-                        await widget.controller.generateScenarioFromPrompt(
-                          _generatePrompt.text,
-                        );
-                        _syncFromController();
-                      },
-                icon: const Icon(Icons.add_link_outlined),
-                label: const Text('补充上一版'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: () async {
-            await widget.controller.updateWorld(
-              widget.controller.world.copyWith(
-                title: _title.text.trim(),
-                summary: _summary.text.trim(),
-                narrativeBackground: _naturalBackground.text.trim(),
-                currentScene: _scene.text.trim(),
-                rules: _rules.text
-                    .split('\n')
-                    .map((line) => line.trim())
-                    .where((line) => line.isNotEmpty)
-                    .toList(),
-              ),
-            );
-          },
-          icon: const Icon(Icons.save_outlined),
-          label: const Text('保存世界观'),
+          ),
         ),
       ],
     );
@@ -873,7 +1000,61 @@ class _WorldPanelState extends State<_WorldPanel> {
       _naturalBackground.text = world.narrativeBackground;
       _scene.text = world.currentScene;
       _rules.text = world.rules.join('\n');
+      _ledgerAssets.text = world.stateLedger.assets.join('\n');
+      _ledgerForces.text = world.stateLedger.forces.join('\n');
+      _ledgerCasualties.text = world.stateLedger.casualties.join('\n');
+      _ledgerTasks.text = world.stateLedger.tasks.join('\n');
+      _ledgerFactions.text = world.stateLedger.factions.join('\n');
+      _ledgerEnemies.text = world.stateLedger.enemies.join('\n');
+      _ledgerLocations.text = world.stateLedger.locations.join('\n');
+      _ledgerCompanies.text = world.stateLedger.companies.join('\n');
+      _ledgerEntities.text = world.stateLedger.entities.join('\n');
+      _ledgerNotes.text = world.stateLedger.notes.join('\n');
     });
+  }
+
+  WorldStateLedger _readLedger() {
+    return WorldStateLedger(
+      assets: _readLines(_ledgerAssets),
+      forces: _readLines(_ledgerForces),
+      casualties: _readLines(_ledgerCasualties),
+      tasks: _readLines(_ledgerTasks),
+      factions: _readLines(_ledgerFactions),
+      enemies: _readLines(_ledgerEnemies),
+      locations: _readLines(_ledgerLocations),
+      companies: _readLines(_ledgerCompanies),
+      entities: _readLines(_ledgerEntities),
+      notes: _readLines(_ledgerNotes),
+    );
+  }
+
+  List<String> _readLines(TextEditingController controller) {
+    return controller.text
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+  }
+}
+
+class _LedgerField extends StatelessWidget {
+  const _LedgerField({
+    super.key,
+    required this.controller,
+    required this.label,
+  });
+
+  final TextEditingController controller;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      minLines: 1,
+      maxLines: 3,
+      decoration: InputDecoration(labelText: '$label，每行一条'),
+    );
   }
 }
 
