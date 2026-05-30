@@ -1,0 +1,123 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:novel_agent_app/core/domain.dart';
+import 'package:novel_agent_app/core/memory_extractor.dart';
+import 'package:novel_agent_app/core/novel_agent_controller.dart';
+import 'package:novel_agent_app/core/openai_chat_client.dart';
+import 'package:novel_agent_app/core/prompt_compiler.dart';
+
+import 'fake_repository.dart';
+
+void main() {
+  test('manual compression writes an approved summary memory and keeps recent messages', () async {
+    final repository = FakeNovelAgentRepository();
+    final controller = NovelAgentController(
+      repository: repository,
+      client: OpenAiChatClient(
+        httpClient: MockClient((request) async {
+          return http.Response(
+            '{"choices":[{"message":{"content":"公司现金流紧张，边境守军损失两人，领主决定先修粮仓。"}}]}',
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }),
+      ),
+      promptCompiler: const PromptCompiler(),
+      memoryExtractor: MemoryExtractor(),
+      initialConfig: const ProviderConfig(
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'test-key',
+        model: 'gpt-5.5',
+        stream: false,
+      ),
+    );
+    await controller.load();
+
+    for (var i = 0; i < 16; i++) {
+      await controller.sendLocalMessage('第 $i 轮：公司经营、边境领主、规则怪谈实体和兵种状态持续变化。');
+    }
+
+    await controller.compressConversation(force: true);
+
+    expect(controller.memories, isNotEmpty);
+    expect(controller.memories.last.status, MemoryStatus.approved);
+    expect(controller.memories.last.text, contains('自动总结'));
+    expect(controller.messages.length, lessThan(16));
+    expect(controller.currentConversation.summary, contains('自动总结'));
+    expect(repository.sandboxes.single.conversations.single.messages.length, controller.messages.length);
+  });
+
+  test('threshold compression triggers when conversation estimate crosses configured limit', () async {
+    final repository = FakeNovelAgentRepository();
+    final controller = NovelAgentController(
+      repository: repository,
+      client: OpenAiChatClient(
+        httpClient: MockClient((request) async {
+          return http.Response(
+            '{"choices":[{"message":{"content":"阈值压缩摘要。"}}]}',
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }),
+      ),
+      promptCompiler: const PromptCompiler(),
+      memoryExtractor: MemoryExtractor(),
+      initialConfig: const ProviderConfig(
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'test-key',
+        model: 'gpt-5.5',
+        stream: false,
+        summaryThresholdTokens: 80,
+      ),
+    );
+    await controller.load();
+
+    for (var i = 0; i < 5; i++) {
+      await controller.sendLocalMessage('铺垫 $i：边境领主已经登记了十名弓手和三名阵亡士兵。');
+    }
+    await controller.sendMessage(List.filled(8, '继续记录：粮仓、敌人、贵族关系、规则实体全部要保持一致。').join());
+
+    expect(controller.memories.any((memory) => memory.text.contains('自动总结')), true);
+    expect(controller.currentConversation.summary, contains('自动总结'));
+  });
+
+  test('70k threshold compresses a large 200k-character conversation snapshot', () async {
+    final repository = FakeNovelAgentRepository();
+    final controller = NovelAgentController(
+      repository: repository,
+      client: OpenAiChatClient(
+        httpClient: MockClient((request) async {
+          return http.Response(
+            '{"choices":[{"message":{"content":"70k门限摘要：公司现金、规则实体、边境兵种、敌人击杀和贵族关系已归档。"}}]}',
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }),
+      ),
+      promptCompiler: const PromptCompiler(),
+      memoryExtractor: MemoryExtractor(),
+      initialConfig: const ProviderConfig(
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'test-key',
+        model: 'gpt-5.5',
+        stream: false,
+        summaryThresholdTokens: 70000,
+      ),
+    );
+    await controller.load();
+
+    final block = List.filled(500, '公司现金流、规则怪谈实体、边境领主兵种、种族、贵族敌人、阵亡记录、资产计划必须保持一致。').join();
+    for (var i = 0; i < 10; i++) {
+      await controller.sendLocalMessage('长上下文轮次 $i：$block');
+    }
+
+    expect(controller.messages.map((message) => message.content.length).reduce((a, b) => a + b), greaterThan(200000));
+
+    await controller.compressConversation();
+
+    expect(controller.memories.last.text, contains('70k门限摘要'));
+    expect(controller.messages.length, lessThan(10));
+    expect(controller.currentConversation.summary, contains('70k门限摘要'));
+  });
+}

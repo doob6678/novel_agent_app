@@ -1,0 +1,207 @@
+import 'package:hive/hive.dart';
+
+import 'domain.dart';
+
+abstract class NovelAgentRepository {
+  Future<AppSettings?> loadAppSettings();
+  Future<void> saveAppSettings(AppSettings value);
+  Future<List<Sandbox>> loadSandboxes();
+  Future<void> saveSandboxes(List<Sandbox> value);
+  Future<ProviderConfig?> loadProviderConfig();
+  Future<void> saveProviderConfig(ProviderConfig value);
+  Future<UserProfile?> loadUserProfile();
+  Future<void> saveUserProfile(UserProfile value);
+  Future<WorldBible> loadWorldBible();
+  Future<void> saveWorldBible(WorldBible value);
+  Future<List<CharacterCard>> loadCharacters();
+  Future<void> saveCharacters(List<CharacterCard> value);
+  Future<List<ChatMessage>> loadMessages();
+  Future<void> saveMessages(List<ChatMessage> value);
+  Future<List<MemoryItem>> loadMemories();
+  Future<void> saveMemories(List<MemoryItem> value);
+}
+
+class HiveNovelAgentRepository implements NovelAgentRepository {
+  HiveNovelAgentRepository(this._box);
+
+  static const providerConfigKey = 'provider_config';
+  static const appSettingsKey = 'app_settings';
+  static const sandboxesKey = 'sandboxes';
+  static const userProfileKey = 'user_profile';
+  static const worldBibleKey = 'world_bible';
+  static const charactersKey = 'characters';
+  static const messagesKey = 'messages';
+  static const memoriesKey = 'memories';
+
+  final Box<dynamic> _box;
+
+  @override
+  Future<AppSettings?> loadAppSettings() async {
+    final value = _box.get(appSettingsKey);
+    if (value is Map) {
+      return AppSettings.fromJson(value);
+    }
+    return const AppSettings();
+  }
+
+  @override
+  Future<void> saveAppSettings(AppSettings value) async {
+    await _box.put(appSettingsKey, value.toJson());
+  }
+
+  @override
+  Future<List<Sandbox>> loadSandboxes() async {
+    final value = _box.get(sandboxesKey);
+    if (value is List) {
+      final sandboxes = value.whereType<Map>().map<Sandbox>(Sandbox.fromJson).toList();
+      if (sandboxes.isNotEmpty) {
+        return sandboxes;
+      }
+    }
+
+    final provider = await loadProviderConfig() ??
+        const ProviderConfig(
+          baseUrl: ProviderConfig.defaultBaseUrl,
+          apiKey: '',
+          model: ProviderConfig.defaultModel,
+        );
+    final userProfile = await loadUserProfile() ?? const UserProfile();
+    final world = await loadWorldBible();
+    final characters = await loadCharacters();
+    final memories = await loadMemories();
+    final messages = await loadMessages();
+    final now = DateTime.now();
+    final conversation = Conversation(
+      id: Conversation.defaultConversationId,
+      name: '默认对话',
+      messages: messages,
+      createdAt: now,
+      updatedAt: now,
+    );
+    return [
+      Sandbox(
+        id: Sandbox.defaultSandboxId,
+        name: '默认沙盒',
+        providerConfig: provider,
+        userProfile: userProfile,
+        world: world,
+        characters: characters,
+        memories: memories,
+        conversations: [conversation],
+        activeConversationId: conversation.id,
+        activeCharacterId: characters.isEmpty ? null : characters.first.id,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    ];
+  }
+
+  @override
+  Future<void> saveSandboxes(List<Sandbox> value) async {
+    await _box.put(sandboxesKey, value.map((item) => item.toJson()).toList());
+  }
+
+  @override
+  Future<ProviderConfig?> loadProviderConfig() async {
+    final value = _box.get(providerConfigKey);
+    if (value is Map) {
+      return ProviderConfig.fromJson(value);
+    }
+    return null;
+  }
+
+  @override
+  Future<void> saveProviderConfig(ProviderConfig value) async {
+    await _box.put(providerConfigKey, value.toJson());
+  }
+
+  @override
+  Future<UserProfile?> loadUserProfile() async {
+    final value = _box.get(userProfileKey);
+    if (value is Map) {
+      return UserProfile.fromJson(value);
+    }
+    return const UserProfile(name: '我', persona: '慢热剧情玩家');
+  }
+
+  @override
+  Future<void> saveUserProfile(UserProfile value) async {
+    await _box.put(userProfileKey, value.toJson());
+  }
+
+  @override
+  Future<WorldBible> loadWorldBible() async {
+    final value = _box.get(worldBibleKey);
+    if (value is Map) {
+      return WorldBible.fromJson(value);
+    }
+    return const WorldBible(
+      title: '雾都边境',
+      summary: '蒸汽城邦、旧神遗迹与失控记忆共存的小说世界。',
+      rules: [
+        '不得推翻已确认世界观',
+        '新增设定必须兼容现有设定',
+      ],
+      currentScene: '第一幕：黑塔下的风暴将起。',
+    );
+  }
+
+  @override
+  Future<void> saveWorldBible(WorldBible value) async {
+    await _box.put(worldBibleKey, value.toJson());
+  }
+
+  @override
+  Future<List<CharacterCard>> loadCharacters() async {
+    final value = _box.get(charactersKey);
+    if (value is List) {
+      return value
+          .whereType<Map>()
+          .map<CharacterCard>((json) => CharacterCard.fromJson(json))
+          .toList();
+    }
+    return const [
+      CharacterCard(
+        id: 'c1',
+        name: '林鸦',
+        role: '边境侦探',
+        voice: '冷静、短句、习惯反问',
+        goal: '查清黑塔失踪案',
+        status: '刚拿到煤晶怀表',
+      ),
+    ];
+  }
+
+  @override
+  Future<void> saveCharacters(List<CharacterCard> value) async {
+    await _box.put(charactersKey, value.map((item) => item.toJson()).toList());
+  }
+
+  @override
+  Future<List<ChatMessage>> loadMessages() async {
+    final value = _box.get(messagesKey);
+    if (value is List) {
+      return value.whereType<Map>().map<ChatMessage>((json) => ChatMessage.fromJson(json)).toList();
+    }
+    return const [];
+  }
+
+  @override
+  Future<void> saveMessages(List<ChatMessage> value) async {
+    await _box.put(messagesKey, value.map((item) => item.toJson()).toList());
+  }
+
+  @override
+  Future<List<MemoryItem>> loadMemories() async {
+    final value = _box.get(memoriesKey);
+    if (value is List) {
+      return value.whereType<Map>().map<MemoryItem>((json) => MemoryItem.fromJson(json)).toList();
+    }
+    return const [];
+  }
+
+  @override
+  Future<void> saveMemories(List<MemoryItem> value) async {
+    await _box.put(memoriesKey, value.map((item) => item.toJson()).toList());
+  }
+}
