@@ -6,7 +6,11 @@ import 'package:http/http.dart' as http;
 import 'domain.dart';
 
 class OpenAiChatClient {
-  OpenAiChatClient({http.Client? httpClient}) : _httpClient = httpClient ?? http.Client();
+  OpenAiChatClient({http.Client? httpClient})
+    : _httpClient = httpClient ?? http.Client();
+
+  static const _requestTimeout = Duration(seconds: 120);
+  static const _streamIdleTimeout = Duration(seconds: 60);
 
   final http.Client _httpClient;
 
@@ -26,20 +30,27 @@ class OpenAiChatClient {
       throw const OpenAiChatException('缺少 OPENAI_API_KEY，请在设置页填写或构建 APK 时注入。');
     }
 
-    final response = await _httpClient.post(
-      _chatCompletionsUri(config.baseUrl),
-      headers: {
-        'content-type': 'application/json',
-        'authorization': 'Bearer ${config.apiKey}',
-      },
-      body: jsonEncode(_requestBody(config: config, pack: pack, stream: false)),
-    );
+    final response = await _httpClient
+        .post(
+          _chatCompletionsUri(config.baseUrl),
+          headers: {
+            'content-type': 'application/json',
+            'authorization': 'Bearer ${config.apiKey}',
+          },
+          body: jsonEncode(
+            _requestBody(config: config, pack: pack, stream: false),
+          ),
+        )
+        .timeout(_requestTimeout);
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw OpenAiChatException('模型请求失败：HTTP ${response.statusCode} ${response.body}');
+      throw OpenAiChatException(
+        '模型请求失败：HTTP ${response.statusCode} ${response.body}',
+      );
     }
 
-    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final json =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     final choices = json['choices'] as List<dynamic>? ?? const [];
     if (choices.isEmpty) {
       throw const OpenAiChatException('模型响应没有 choices。');
@@ -68,16 +79,21 @@ class OpenAiChatClient {
         'content-type': 'application/json',
         'authorization': 'Bearer ${config.apiKey}',
       })
-      ..body = jsonEncode(_requestBody(config: config, pack: pack, stream: true));
+      ..body = jsonEncode(
+        _requestBody(config: config, pack: pack, stream: true),
+      );
 
-    final response = await _httpClient.send(request);
+    final response = await _httpClient.send(request).timeout(_requestTimeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final body = await response.stream.bytesToString();
       throw OpenAiChatException('模型请求失败：HTTP ${response.statusCode} $body');
     }
 
     var buffer = '';
-    await for (final chunk in response.stream.transform(utf8.decoder)) {
+    await for (final chunk
+        in response.stream
+            .transform(utf8.decoder)
+            .timeout(_streamIdleTimeout)) {
       buffer += chunk;
       while (buffer.contains('\n\n')) {
         final splitIndex = buffer.indexOf('\n\n');
@@ -105,10 +121,12 @@ class OpenAiChatClient {
       if (stream) 'stream_options': {'include_usage': true},
       'messages': [
         {'role': 'system', 'content': pack.systemPrompt},
-        ...pack.messages.map((message) => {
-              'role': message.role.wireName,
-              'content': _messageContent(message),
-            }),
+        ...pack.messages.map(
+          (message) => {
+            'role': message.role.wireName,
+            'content': _messageContent(message),
+          },
+        ),
       ],
     };
   }
@@ -118,7 +136,12 @@ class OpenAiChatClient {
       return message.content;
     }
     return [
-      {'type': 'text', 'text': message.content.trim().isEmpty ? '请识别并结合这张图片继续对话。' : message.content},
+      {
+        'type': 'text',
+        'text': message.content.trim().isEmpty
+            ? '请识别并结合这张图片继续对话。'
+            : message.content,
+      },
       for (final path in message.imagePaths)
         {
           'type': 'image_url',
@@ -133,8 +156,8 @@ class OpenAiChatClient {
     final mimeType = lower.endsWith('.png')
         ? 'image/png'
         : lower.endsWith('.webp')
-            ? 'image/webp'
-            : 'image/jpeg';
+        ? 'image/webp'
+        : 'image/jpeg';
     return 'data:$mimeType;base64,${base64Encode(bytes)}';
   }
 

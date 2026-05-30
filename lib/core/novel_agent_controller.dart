@@ -20,13 +20,13 @@ class NovelAgentController extends ChangeNotifier {
     required ProviderConfig initialConfig,
     MemoryDeduper? memoryDeduper,
     Uuid? uuid,
-  })  : _repository = repository,
-        _client = client,
-        _promptCompiler = promptCompiler,
-        _memoryExtractor = memoryExtractor,
-        _memoryDeduper = memoryDeduper ?? MemoryDeduper(),
-        _uuid = uuid ?? const Uuid(),
-        _config = initialConfig;
+  }) : _repository = repository,
+       _client = client,
+       _promptCompiler = promptCompiler,
+       _memoryExtractor = memoryExtractor,
+       _memoryDeduper = memoryDeduper ?? MemoryDeduper(),
+       _uuid = uuid ?? const Uuid(),
+       _config = initialConfig;
 
   final NovelAgentRepository _repository;
   final OpenAiChatClient _client;
@@ -51,16 +51,18 @@ class NovelAgentController extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
   bool _loaded = false;
+  int _generationEpoch = 0;
 
   AppThemeMode get themeMode => _settings.themeMode;
   List<Sandbox> get sandboxes => _sandboxes;
   String? get currentSandboxId => _currentSandboxId;
   String? get currentConversationId => _currentConversationId;
   Sandbox get currentSandbox => _sandboxes.firstWhere(
-        (sandbox) => sandbox.id == _currentSandboxId,
-        orElse: () => _sandboxes.first,
-      );
-  Conversation get currentConversation => currentSandbox.conversations.firstWhere(
+    (sandbox) => sandbox.id == _currentSandboxId,
+    orElse: () => _sandboxes.first,
+  );
+  Conversation get currentConversation =>
+      currentSandbox.conversations.firstWhere(
         (conversation) => conversation.id == _currentConversationId,
         orElse: () => currentSandbox.conversations.first,
       );
@@ -96,7 +98,8 @@ class NovelAgentController extends ChangeNotifier {
       _sandboxes = [_createDefaultSandbox()];
     }
     _currentSandboxId = _settings.activeSandboxId;
-    if (_currentSandboxId == null || !_sandboxes.any((sandbox) => sandbox.id == _currentSandboxId)) {
+    if (_currentSandboxId == null ||
+        !_sandboxes.any((sandbox) => sandbox.id == _currentSandboxId)) {
       _currentSandboxId = _sandboxes.first.id;
     }
     _loadCurrentSandboxState();
@@ -120,7 +123,13 @@ class NovelAgentController extends ChangeNotifier {
     _memories = memories;
     _messages = messages;
     final now = DateTime.now();
-    final conversation = Conversation(id: 'seed-conversation', name: '测试对话', messages: messages, createdAt: now, updatedAt: now);
+    final conversation = Conversation(
+      id: 'seed-conversation',
+      name: '测试对话',
+      messages: messages,
+      createdAt: now,
+      updatedAt: now,
+    );
     _sandboxes = [
       Sandbox(
         id: 'seed-sandbox',
@@ -146,7 +155,9 @@ class NovelAgentController extends ChangeNotifier {
 
   Future<void> updateProviderConfig(ProviderConfig config) async {
     _config = config;
-    _updateCurrentSandbox((sandbox) => sandbox.copyWith(providerConfig: config));
+    _updateCurrentSandbox(
+      (sandbox) => sandbox.copyWith(providerConfig: config),
+    );
     await _repository.saveProviderConfig(config);
     await _repository.saveSandboxes(_sandboxes);
     _recalculateEstimatedContextTokens();
@@ -154,14 +165,19 @@ class NovelAgentController extends ChangeNotifier {
   }
 
   Future<void> updateThemeMode(AppThemeMode themeMode) async {
-    _settings = _settings.copyWith(themeMode: themeMode, activeSandboxId: _currentSandboxId);
+    _settings = _settings.copyWith(
+      themeMode: themeMode,
+      activeSandboxId: _currentSandboxId,
+    );
     await _repository.saveAppSettings(_settings);
     notifyListeners();
   }
 
   Future<void> updateUserProfile(UserProfile userProfile) async {
     _userProfile = userProfile;
-    _updateCurrentSandbox((sandbox) => sandbox.copyWith(userProfile: userProfile));
+    _updateCurrentSandbox(
+      (sandbox) => sandbox.copyWith(userProfile: userProfile),
+    );
     await _repository.saveUserProfile(userProfile);
     await _repository.saveSandboxes(_sandboxes);
     notifyListeners();
@@ -180,22 +196,37 @@ class NovelAgentController extends ChangeNotifier {
     if (_activeCharacterId == null && characters.isNotEmpty) {
       _activeCharacterId = characters.first.id;
     }
-    _updateCurrentSandbox((sandbox) => sandbox.copyWith(characters: characters, activeCharacterId: _activeCharacterId));
+    _updateCurrentSandbox(
+      (sandbox) => sandbox.copyWith(
+        characters: characters,
+        activeCharacterId: _activeCharacterId,
+      ),
+    );
     await _repository.saveCharacters(characters);
     await _repository.saveSandboxes(_sandboxes);
     notifyListeners();
   }
 
   void selectActiveCharacter(String? characterId) {
-    _activeCharacterId = _characters.any((character) => character.id == characterId) ? characterId : null;
-    _updateCurrentSandbox((sandbox) => sandbox.copyWith(activeCharacterId: _activeCharacterId));
+    _activeCharacterId =
+        _characters.any((character) => character.id == characterId)
+        ? characterId
+        : null;
+    _updateCurrentSandbox(
+      (sandbox) => sandbox.copyWith(activeCharacterId: _activeCharacterId),
+    );
     _repository.saveSandboxes(_sandboxes);
     notifyListeners();
   }
 
   Future<Sandbox> createSandbox({required String name}) async {
     final now = DateTime.now();
-    final conversation = Conversation(id: _uuid.v4(), name: '默认对话', createdAt: now, updatedAt: now);
+    final conversation = Conversation(
+      id: _uuid.v4(),
+      name: '默认对话',
+      createdAt: now,
+      updatedAt: now,
+    );
     final sandbox = Sandbox(
       id: _uuid.v4(),
       name: name.trim().isEmpty ? '新沙盒' : name.trim(),
@@ -254,15 +285,112 @@ class NovelAgentController extends ChangeNotifier {
   }
 
   Future<void> selectConversation(String conversationId) async {
-    if (!currentSandbox.conversations.any((conversation) => conversation.id == conversationId)) {
+    if (!currentSandbox.conversations.any(
+      (conversation) => conversation.id == conversationId,
+    )) {
       return;
     }
     _currentConversationId = conversationId;
-    _updateCurrentSandbox((sandbox) => sandbox.copyWith(activeConversationId: conversationId));
+    _updateCurrentSandbox(
+      (sandbox) => sandbox.copyWith(activeConversationId: conversationId),
+    );
     _messages = currentConversation.messages;
     _recalculateEstimatedContextTokens();
     await _persist();
     notifyListeners();
+  }
+
+  Future<void> refreshFromRepository() async {
+    if (_isLoading) {
+      await _persist();
+      return;
+    }
+    final settings = (await _repository.loadAppSettings()) ?? _settings;
+    final sandboxes = await _repository.loadSandboxes();
+    if (sandboxes.isEmpty) {
+      return;
+    }
+    _settings = settings;
+    _sandboxes = sandboxes;
+    if (_currentSandboxId == null ||
+        !_sandboxes.any((sandbox) => sandbox.id == _currentSandboxId)) {
+      _currentSandboxId = _settings.activeSandboxId;
+    }
+    if (_currentSandboxId == null ||
+        !_sandboxes.any((sandbox) => sandbox.id == _currentSandboxId)) {
+      _currentSandboxId = _sandboxes.first.id;
+    }
+    _loadCurrentSandboxState();
+    _recalculateEstimatedContextTokens();
+    _loaded = true;
+    notifyListeners();
+  }
+
+  Future<void> generateScenarioFromPrompt(
+    String rawPrompt, {
+    bool append = true,
+  }) async {
+    final prompt = rawPrompt.trim();
+    if (prompt.isEmpty || _isLoading) {
+      return;
+    }
+    if (!_config.hasApiKey) {
+      _errorMessage = '缺少 OPENAI_API_KEY，无法生成世界观和角色。';
+      notifyListeners();
+      return;
+    }
+
+    _isLoading = true;
+    final generationEpoch = ++_generationEpoch;
+    _errorMessage = null;
+    await _persist();
+    notifyListeners();
+    try {
+      final result = await _client.completeWithUsage(
+        config: _config.copyWith(stream: false, maxTokens: 1600),
+        pack: PromptPack(
+          systemPrompt: [
+            '你是手机小说 Agent 的世界观与角色设定生成器。',
+            '请只输出 JSON，不要 Markdown，不要解释。',
+            'JSON 字段：world, userProfile, characters。',
+            'world 字段：title, summary, currentScene, narrativeBackground, rules。',
+            'userProfile 字段：persona, status, assets, background。',
+            'characters 是数组，每个角色字段：id, name, role, voice, goal, status, visibility。',
+            'visibility 只能是 public, limited, private。',
+            '必须适配公司经营、规则怪谈、奇幻穿越、边境领主、兵种资产、敌人死亡记录等长期状态。',
+          ].join('\n'),
+          messages: [
+            ChatMessage(
+              role: ChatRole.user,
+              content: jsonEncode({
+                'request': prompt,
+                'appendToExisting': append,
+                'currentWorld': _world.toJson(),
+                'currentUserProfile': _userProfile.toJson(),
+                'currentCharacters': _characters
+                    .map((character) => character.toJson())
+                    .toList(),
+                'recentMessages': _messages
+                    .take(12)
+                    .map(_formatForSummary)
+                    .toList(),
+              }),
+            ),
+          ],
+        ),
+      );
+      if (generationEpoch != _generationEpoch) {
+        return;
+      }
+      _applyScenarioJson(result.content, append: append);
+      await _persist();
+    } catch (error) {
+      _errorMessage = error.toString();
+    } finally {
+      _isLoading = false;
+      await _persist();
+      notifyListeners();
+    }
   }
 
   Future<void> sendLocalMessage(String rawText) async {
@@ -272,7 +400,13 @@ class NovelAgentController extends ChangeNotifier {
     }
     _messages = [
       ..._messages,
-      ChatMessage(role: ChatRole.user, content: text, id: _uuid.v4(), createdAt: DateTime.now(), speakerId: 'user'),
+      ChatMessage(
+        role: ChatRole.user,
+        content: text,
+        id: _uuid.v4(),
+        createdAt: DateTime.now(),
+        speakerId: 'user',
+      ),
     ];
     _syncCurrentConversation();
     _recalculateEstimatedContextTokens();
@@ -287,7 +421,10 @@ class NovelAgentController extends ChangeNotifier {
     final next = content.trim();
     _messages = [
       for (final message in _messages)
-        if (message.id == messageId) message.copyWith(content: next) else message,
+        if (message.id == messageId)
+          message.copyWith(content: next)
+        else
+          message,
     ];
     _syncCurrentConversation();
     _recalculateEstimatedContextTokens();
@@ -337,7 +474,11 @@ class NovelAgentController extends ChangeNotifier {
 
   Future<void> approveMemory(String memoryId) async {
     _memories = _memories
-        .map((memory) => memory.id == memoryId ? memory.copyWith(status: MemoryStatus.approved) : memory)
+        .map(
+          (memory) => memory.id == memoryId
+              ? memory.copyWith(status: MemoryStatus.approved)
+              : memory,
+        )
         .toList();
     _updateCurrentSandbox((sandbox) => sandbox.copyWith(memories: _memories));
     await _repository.saveMemories(_memories);
@@ -347,7 +488,11 @@ class NovelAgentController extends ChangeNotifier {
 
   Future<void> rejectMemory(String memoryId) async {
     _memories = _memories
-        .map((memory) => memory.id == memoryId ? memory.copyWith(status: MemoryStatus.rejected) : memory)
+        .map(
+          (memory) => memory.id == memoryId
+              ? memory.copyWith(status: MemoryStatus.rejected)
+              : memory,
+        )
         .toList();
     _updateCurrentSandbox((sandbox) => sandbox.copyWith(memories: _memories));
     await _repository.saveMemories(_memories);
@@ -355,7 +500,10 @@ class NovelAgentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> sendMessage(String rawText, {List<String> imagePaths = const []}) async {
+  Future<void> sendMessage(
+    String rawText, {
+    List<String> imagePaths = const [],
+  }) async {
     final text = rawText.trim();
     if ((text.isEmpty && imagePaths.isEmpty) || _isLoading) {
       return;
@@ -374,11 +522,15 @@ class NovelAgentController extends ChangeNotifier {
 
     _messages = [..._messages, userMessage];
     if (extracted.isNotEmpty) {
-      _memories = _memoryDeduper.merge(existing: _memories, incoming: extracted);
+      _memories = _memoryDeduper.merge(
+        existing: _memories,
+        incoming: extracted,
+      );
     }
     _syncCurrentConversation();
     _updateCurrentSandbox((sandbox) => sandbox.copyWith(memories: _memories));
     _isLoading = true;
+    final generationEpoch = ++_generationEpoch;
     _errorMessage = null;
     _lastUsage = const ChatUsage();
     _recalculateEstimatedContextTokens();
@@ -386,10 +538,16 @@ class NovelAgentController extends ChangeNotifier {
     notifyListeners();
 
     await _autoCompressIfNeeded();
-    priorMessages = List<ChatMessage>.from(_messages.where((message) => message.id != userMessage.id));
+    priorMessages = List<ChatMessage>.from(
+      _messages.where((message) => message.id != userMessage.id),
+    );
 
     try {
-      await _completeFromUserMessage(userMessage: userMessage, priorMessages: priorMessages);
+      await _completeFromUserMessage(
+        userMessage: userMessage,
+        priorMessages: priorMessages,
+        generationEpoch: generationEpoch,
+      );
       _recalculateEstimatedContextTokens();
       await _persist();
     } catch (error) {
@@ -402,15 +560,24 @@ class NovelAgentController extends ChangeNotifier {
   }
 
   Future<void> _generateAssistantForUserMessage(ChatMessage userMessage) async {
-    final index = _messages.indexWhere((message) => message.id == userMessage.id);
-    final priorMessages = index <= 0 ? const <ChatMessage>[] : _messages.take(index).toList();
+    final index = _messages.indexWhere(
+      (message) => message.id == userMessage.id,
+    );
+    final priorMessages = index <= 0
+        ? const <ChatMessage>[]
+        : _messages.take(index).toList();
     _isLoading = true;
+    final generationEpoch = ++_generationEpoch;
     _errorMessage = null;
     _lastUsage = const ChatUsage();
     await _persist();
     notifyListeners();
     try {
-      await _completeFromUserMessage(userMessage: userMessage, priorMessages: priorMessages);
+      await _completeFromUserMessage(
+        userMessage: userMessage,
+        priorMessages: priorMessages,
+        generationEpoch: generationEpoch,
+      );
       _recalculateEstimatedContextTokens();
       await _persist();
     } catch (error) {
@@ -425,6 +592,7 @@ class NovelAgentController extends ChangeNotifier {
   Future<void> _completeFromUserMessage({
     required ChatMessage userMessage,
     required List<ChatMessage> priorMessages,
+    required int generationEpoch,
   }) async {
     final pack = _promptCompiler.compile(
       userProfile: _userProfile,
@@ -441,10 +609,13 @@ class NovelAgentController extends ChangeNotifier {
       ...pack.messages,
     ]);
     if (_config.stream) {
-      await _sendStreaming(pack, estimatedUsage);
+      await _sendStreaming(pack, estimatedUsage, generationEpoch);
       return;
     }
     final result = await _client.completeWithUsage(config: _config, pack: pack);
+    if (generationEpoch != _generationEpoch) {
+      return;
+    }
     final usage = result.usage ?? estimatedUsage;
     _lastUsage = usage;
     _messages = [
@@ -463,7 +634,11 @@ class NovelAgentController extends ChangeNotifier {
     _syncCurrentConversation();
   }
 
-  Future<void> _sendStreaming(PromptPack pack, ChatUsage estimatedUsage) async {
+  Future<void> _sendStreaming(
+    PromptPack pack,
+    ChatUsage estimatedUsage,
+    int generationEpoch,
+  ) async {
     var assistantText = '';
     final assistantId = _uuid.v4();
     _messages = [
@@ -481,7 +656,13 @@ class NovelAgentController extends ChangeNotifier {
     _syncCurrentConversation();
     notifyListeners();
 
-    await for (final event in _client.completeStream(config: _config, pack: pack)) {
+    await for (final event in _client.completeStream(
+      config: _config,
+      pack: pack,
+    )) {
+      if (generationEpoch != _generationEpoch) {
+        return;
+      }
       if (event.usage != null) {
         _lastUsage = event.usage!;
       }
@@ -492,9 +673,13 @@ class NovelAgentController extends ChangeNotifier {
             if (message.id == assistantId)
               message.copyWith(
                 content: assistantText,
-                promptTokens: _lastUsage.promptTokens == 0 ? estimatedUsage.promptTokens : _lastUsage.promptTokens,
+                promptTokens: _lastUsage.promptTokens == 0
+                    ? estimatedUsage.promptTokens
+                    : _lastUsage.promptTokens,
                 completionTokens: _lastUsage.completionTokens,
-                totalTokens: _lastUsage.totalTokens == 0 ? estimatedUsage.totalTokens : _lastUsage.totalTokens,
+                totalTokens: _lastUsage.totalTokens == 0
+                    ? estimatedUsage.totalTokens
+                    : _lastUsage.totalTokens,
               )
             else
               message,
@@ -507,6 +692,22 @@ class NovelAgentController extends ChangeNotifier {
     if (_lastUsage.totalTokens == 0) {
       _lastUsage = estimatedUsage.copyWithEstimatedCompletion(assistantText);
     }
+  }
+
+  Future<void> cancelActiveOperation() async {
+    if (!_isLoading) {
+      return;
+    }
+    _generationEpoch++;
+    _isLoading = false;
+    _errorMessage = '已中断当前生成。';
+    final last = _messages.isEmpty ? null : _messages.last;
+    if (last?.role == ChatRole.assistant && last!.content.trim().isEmpty) {
+      _messages = _messages.take(_messages.length - 1).toList();
+      _syncCurrentConversation();
+    }
+    await _persist();
+    notifyListeners();
   }
 
   Future<void> summarizeNow() async {
@@ -522,8 +723,13 @@ class NovelAgentController extends ChangeNotifier {
       return;
     }
 
-    final keepCount = _messages.length <= 12 ? (_messages.length / 2).ceil().clamp(1, _messages.length).toInt() : 12;
-    final splitIndex = (_messages.length - keepCount).clamp(0, _messages.length);
+    final keepCount = _messages.length <= 12
+        ? (_messages.length / 2).ceil().clamp(1, _messages.length).toInt()
+        : 12;
+    final splitIndex = (_messages.length - keepCount).clamp(
+      0,
+      _messages.length,
+    );
     final compressedMessages = _messages.take(splitIndex).toList();
     if (compressedMessages.isEmpty) {
       return;
@@ -535,13 +741,18 @@ class NovelAgentController extends ChangeNotifier {
     final summaryMemory = MemoryItem(
       id: _uuid.v4(),
       text: digest.memorySummary,
-      target: activeCharacter == null ? MemoryTarget.plot : MemoryTarget.character,
+      target: activeCharacter == null
+          ? MemoryTarget.plot
+          : MemoryTarget.character,
       targetId: activeCharacter?.id,
       status: MemoryStatus.approved,
       confidence: 0.86,
       createdAt: DateTime.now(),
     );
-    _memories = _memoryDeduper.merge(existing: _memories, incoming: [summaryMemory]);
+    _memories = _memoryDeduper.merge(
+      existing: _memories,
+      incoming: [summaryMemory],
+    );
     _messages = keptMessages;
     _syncCurrentConversation();
     _updateCurrentSandbox(
@@ -588,15 +799,20 @@ class NovelAgentController extends ChangeNotifier {
       return fallback;
     }
     try {
-      final summaryConfig = _config.copyWith(model: _config.summaryModel, stream: false, maxTokens: 900);
+      final summaryConfig = _config.copyWith(
+        model: _config.summaryModel,
+        stream: false,
+        maxTokens: 900,
+      );
       final result = await _client.completeWithUsage(
         config: summaryConfig,
         pack: PromptPack(
           systemPrompt: [
             '你是小说 Agent 的长期记忆压缩器和状态同步器。',
             '请只输出 JSON，不要 Markdown，不要解释。',
-            'JSON 字段：memorySummary, worldSummary, currentScene, naturalBackground, userStatus, userAssets, userBackground, activeCharacterStatus, characterStatuses。',
+            'JSON 字段：memorySummary, worldSummary, currentScene, naturalBackground, userStatus, userAssets, userBackground, activeCharacterStatus, characterStatuses, newCharacters。',
             'characterStatuses 是对象，key 是角色 id，value 是该角色最新状态。',
+            'newCharacters 是数组，用于新增压缩中发现的真实角色、实体、贵族、敌人、士兵队长或公司成员；字段：id, name, role, voice, goal, status, visibility。',
             '必须保留：人物状态、用户体质/财富/持有物、世界规则、任务、资产、死亡/损失、阵营关系、未解决悬念。',
           ].join('\n'),
           messages: [
@@ -605,7 +821,9 @@ class NovelAgentController extends ChangeNotifier {
               content: jsonEncode({
                 'world': _world.toJson(),
                 'userProfile': _userProfile.toJson(),
-                'characters': _characters.map((character) => character.toJson()).toList(),
+                'characters': _characters
+                    .map((character) => character.toJson())
+                    .toList(),
                 'activeCharacterId': activeCharacter?.id,
                 'conversation': rawText,
               }),
@@ -626,28 +844,69 @@ class NovelAgentController extends ChangeNotifier {
       _world = _world.copyWith(
         summary: digest.worldSummary.isEmpty ? null : digest.worldSummary,
         currentScene: digest.currentScene.isEmpty ? null : digest.currentScene,
-        narrativeBackground: digest.naturalBackground.isEmpty ? null : digest.naturalBackground,
+        narrativeBackground: digest.naturalBackground.isEmpty
+            ? null
+            : digest.naturalBackground,
       );
     }
 
-    if (digest.userStatus.isNotEmpty || digest.userAssets.isNotEmpty || digest.userBackground.isNotEmpty) {
+    if (digest.userStatus.isNotEmpty ||
+        digest.userAssets.isNotEmpty ||
+        digest.userBackground.isNotEmpty) {
       _userProfile = _userProfile.copyWith(
         status: digest.userStatus.isEmpty ? null : digest.userStatus,
         assets: digest.userAssets.isEmpty ? null : digest.userAssets,
-        background: digest.userBackground.isEmpty ? null : digest.userBackground,
+        background: digest.userBackground.isEmpty
+            ? null
+            : digest.userBackground,
       );
     }
 
-    if (digest.characterStatuses.isNotEmpty || digest.activeCharacterStatus.isNotEmpty) {
+    if (digest.characterStatuses.isNotEmpty ||
+        digest.activeCharacterStatus.isNotEmpty) {
       _characters = [
         for (final character in _characters)
-          if (digest.characterStatuses[character.id]?.trim().isNotEmpty ?? false)
-            character.copyWith(status: digest.characterStatuses[character.id]!.trim())
-          else if (character.id == activeCharacter?.id && digest.activeCharacterStatus.isNotEmpty)
+          if (digest.characterStatuses[character.id]?.trim().isNotEmpty ??
+              false)
+            character.copyWith(
+              status: digest.characterStatuses[character.id]!.trim(),
+            )
+          else if (character.id == activeCharacter?.id &&
+              digest.activeCharacterStatus.isNotEmpty)
             character.copyWith(status: digest.activeCharacterStatus)
           else
             character,
       ];
+    }
+    final createdCharacters = <CharacterCard>[];
+    for (final value in digest.newCharacters) {
+      final name = _readString(value, 'name', '').trim();
+      if (name.isEmpty) {
+        continue;
+      }
+      final existing = _findCharacterByIdOrName(
+        _readString(value, 'id', ''),
+        name,
+      );
+      createdCharacters.add(
+        CharacterCard(
+          id: existing?.id ?? _readString(value, 'id', _uuid.v4()),
+          name: name,
+          role: _readString(value, 'role', existing?.role ?? ''),
+          voice: _readString(value, 'voice', existing?.voice ?? ''),
+          goal: _readString(value, 'goal', existing?.goal ?? ''),
+          status: _readString(value, 'status', existing?.status ?? ''),
+          avatarPath: existing?.avatarPath ?? '',
+          visibility: _readVisibility(
+            value['visibility'],
+            existing?.visibility ?? CharacterVisibility.limited,
+          ),
+          visibleMemoryIds: existing?.visibleMemoryIds ?? const [],
+        ),
+      );
+    }
+    if (createdCharacters.isNotEmpty) {
+      _characters = _mergeCharacters(_characters, createdCharacters);
     }
 
     _updateCurrentSandbox(
@@ -659,8 +918,152 @@ class NovelAgentController extends ChangeNotifier {
     );
   }
 
+  void _applyScenarioJson(String rawText, {required bool append}) {
+    final parsed = _tryReadJsonObject(rawText);
+    if (parsed == null) {
+      throw const FormatException('生成结果不是合法 JSON。');
+    }
+
+    final worldJson = parsed['world'];
+    if (worldJson is Map) {
+      _world = _world.copyWith(
+        title: _readString(worldJson, 'title', _world.title),
+        summary: _readString(worldJson, 'summary', _world.summary),
+        currentScene: _readString(
+          worldJson,
+          'currentScene',
+          _world.currentScene,
+        ),
+        narrativeBackground: _readString(
+          worldJson,
+          'narrativeBackground',
+          _world.narrativeBackground,
+        ),
+        rules: _readStringList(worldJson['rules']) ?? _world.rules,
+      );
+    }
+
+    final userJson = parsed['userProfile'];
+    if (userJson is Map) {
+      _userProfile = _userProfile.copyWith(
+        persona: _readString(userJson, 'persona', _userProfile.persona),
+        status: _readString(userJson, 'status', _userProfile.status),
+        assets: _readString(userJson, 'assets', _userProfile.assets),
+        background: _readString(
+          userJson,
+          'background',
+          _userProfile.background,
+        ),
+      );
+    }
+
+    final generatedCharacters = <CharacterCard>[];
+    final charactersJson = parsed['characters'];
+    if (charactersJson is List) {
+      for (final value in charactersJson) {
+        if (value is! Map) {
+          continue;
+        }
+        final name = _readString(value, 'name', '').trim();
+        if (name.isEmpty) {
+          continue;
+        }
+        final existing = _findCharacterByIdOrName(
+          _readString(value, 'id', ''),
+          name,
+        );
+        generatedCharacters.add(
+          CharacterCard(
+            id: existing?.id ?? _readString(value, 'id', _uuid.v4()),
+            name: name,
+            role: _readString(value, 'role', existing?.role ?? ''),
+            voice: _readString(value, 'voice', existing?.voice ?? ''),
+            goal: _readString(value, 'goal', existing?.goal ?? ''),
+            status: _readString(value, 'status', existing?.status ?? ''),
+            avatarPath: existing?.avatarPath ?? '',
+            visibility: _readVisibility(
+              value['visibility'],
+              existing?.visibility ?? CharacterVisibility.limited,
+            ),
+            visibleMemoryIds: existing?.visibleMemoryIds ?? const [],
+          ),
+        );
+      }
+    }
+
+    if (generatedCharacters.isNotEmpty) {
+      _characters = append
+          ? _mergeCharacters(_characters, generatedCharacters)
+          : generatedCharacters;
+      if (_activeCharacterId == null ||
+          !_characters.any((character) => character.id == _activeCharacterId)) {
+        _activeCharacterId = _characters.first.id;
+      }
+    }
+
+    _updateCurrentSandbox(
+      (sandbox) => sandbox.copyWith(
+        world: _world,
+        userProfile: _userProfile,
+        characters: _characters,
+        activeCharacterId: _activeCharacterId,
+      ),
+    );
+  }
+
+  CharacterCard? _findCharacterByIdOrName(String id, String name) {
+    for (final character in _characters) {
+      if (id.isNotEmpty && character.id == id) {
+        return character;
+      }
+      if (character.name == name) {
+        return character;
+      }
+    }
+    return null;
+  }
+
+  List<CharacterCard> _mergeCharacters(
+    List<CharacterCard> existing,
+    List<CharacterCard> incoming,
+  ) {
+    var result = existing;
+    for (final character in incoming) {
+      var replaced = false;
+      result = [
+        for (final item in result)
+          if (item.id == character.id || item.name == character.name) ...[
+            character,
+          ] else
+            item,
+      ];
+      replaced = existing.any(
+        (item) => item.id == character.id || item.name == character.name,
+      );
+      if (!replaced) {
+        result = [...result, character];
+      }
+    }
+    return result;
+  }
+
+  CharacterVisibility _readVisibility(
+    Object? value,
+    CharacterVisibility fallback,
+  ) {
+    if (value is! String) {
+      return fallback;
+    }
+    return CharacterVisibility.values.firstWhere(
+      (visibility) => visibility.name == value,
+      orElse: () => fallback,
+    );
+  }
+
   String _formatForSummary(ChatMessage message) {
-    final images = message.imagePaths.isEmpty ? '' : ' [图片${message.imagePaths.length}张]';
+    final images = message.imagePaths.isEmpty
+        ? ''
+        : ' [图片${message.imagePaths.length}张]';
     return '${message.role.wireName}: ${message.content}$images';
   }
 
@@ -691,8 +1094,12 @@ class NovelAgentController extends ChangeNotifier {
   Future<void> flush() => _persist();
 
   void _recalculateEstimatedContextTokens() {
-    final selected = ContextWindowPolicy.fixed(_config.contextMessageLimit).select(_messages);
-    _estimatedContextTokens = TokenEstimator.estimateMessages(selected).totalTokens;
+    final selected = ContextWindowPolicy.fixed(
+      _config.contextMessageLimit,
+    ).select(_messages);
+    _estimatedContextTokens = TokenEstimator.estimateMessages(
+      selected,
+    ).totalTokens;
   }
 
   int _totalConversationTokens() {
@@ -706,20 +1113,34 @@ class NovelAgentController extends ChangeNotifier {
     _world = sandbox.world;
     _characters = sandbox.characters;
     _memories = sandbox.memories;
-    _activeCharacterId = _characters.any((character) => character.id == sandbox.activeCharacterId)
+    _activeCharacterId =
+        _characters.any(
+          (character) => character.id == sandbox.activeCharacterId,
+        )
         ? sandbox.activeCharacterId
         : null;
     _currentConversationId = sandbox.activeConversationId;
     if (_currentConversationId == null ||
-        !sandbox.conversations.any((conversation) => conversation.id == _currentConversationId)) {
-      _currentConversationId = sandbox.conversations.isEmpty ? null : sandbox.conversations.first.id;
+        !sandbox.conversations.any(
+          (conversation) => conversation.id == _currentConversationId,
+        )) {
+      _currentConversationId = sandbox.conversations.isEmpty
+          ? null
+          : sandbox.conversations.first.id;
     }
-    _messages = _currentConversationId == null ? const [] : currentConversation.messages;
+    _messages = _currentConversationId == null
+        ? const []
+        : currentConversation.messages;
   }
 
   Sandbox _createDefaultSandbox() {
     final now = DateTime.now();
-    final conversation = Conversation(id: Conversation.defaultConversationId, name: '默认对话', createdAt: now, updatedAt: now);
+    final conversation = Conversation(
+      id: Conversation.defaultConversationId,
+      name: '默认对话',
+      createdAt: now,
+      updatedAt: now,
+    );
     return Sandbox(
       id: Sandbox.defaultSandboxId,
       name: '默认沙盒',
@@ -757,7 +1178,9 @@ class NovelAgentController extends ChangeNotifier {
   }
 
   void _syncCurrentConversation() {
-    if (_currentSandboxId == null || _currentConversationId == null || _sandboxes.isEmpty) {
+    if (_currentSandboxId == null ||
+        _currentConversationId == null ||
+        _sandboxes.isEmpty) {
       return;
     }
     final now = DateTime.now();
@@ -788,6 +1211,42 @@ extension on ChatUsage {
   }
 }
 
+Map<String, dynamic>? _tryReadJsonObject(String text) {
+  try {
+    return jsonDecode(_extractJson(text)) as Map<String, dynamic>;
+  } catch (_) {
+    return null;
+  }
+}
+
+String _extractJson(String text) {
+  final trimmed = text.trim();
+  final start = trimmed.indexOf('{');
+  final end = trimmed.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    return trimmed.substring(start, end + 1);
+  }
+  return trimmed;
+}
+
+String _readString(Map<dynamic, dynamic> parsed, String key, String fallback) {
+  final value = parsed[key];
+  if (value is String && value.trim().isNotEmpty) {
+    return value.trim();
+  }
+  return fallback;
+}
+
+List<String>? _readStringList(Object? value) {
+  if (value is! List) {
+    return null;
+  }
+  return [
+    for (final item in value)
+      if (item is String && item.trim().isNotEmpty) item.trim(),
+  ];
+}
+
 class _CompressionDigest {
   const _CompressionDigest({
     required this.memorySummary,
@@ -799,6 +1258,7 @@ class _CompressionDigest {
     required this.userBackground,
     required this.activeCharacterStatus,
     required this.characterStatuses,
+    required this.newCharacters,
   });
 
   final String memorySummary;
@@ -810,6 +1270,7 @@ class _CompressionDigest {
   final String userBackground;
   final String activeCharacterStatus;
   final Map<String, String> characterStatuses;
+  final List<Map<String, dynamic>> newCharacters;
 
   factory _CompressionDigest.fallback({
     required String rawText,
@@ -818,10 +1279,12 @@ class _CompressionDigest {
     required CharacterCard? activeCharacter,
     required List<CharacterCard> characters,
   }) {
-    final summary = '自动总结：${rawText.length > 900 ? '${rawText.substring(0, 900)}...' : rawText}';
+    final summary =
+        '自动总结：${rawText.length > 900 ? '${rawText.substring(0, 900)}...' : rawText}';
     final characterStatuses = <String, String>{
       for (final character in characters)
-        if (character.status.trim().isNotEmpty) character.id: character.status.trim(),
+        if (character.status.trim().isNotEmpty)
+          character.id: character.status.trim(),
     };
     return _CompressionDigest(
       memorySummary: summary,
@@ -838,22 +1301,54 @@ class _CompressionDigest {
       userBackground: userProfile.background,
       activeCharacterStatus: activeCharacter?.status ?? '',
       characterStatuses: characterStatuses,
+      newCharacters: const [],
     );
   }
 
-  factory _CompressionDigest.fromModelText(String text, _CompressionDigest fallback) {
+  factory _CompressionDigest.fromModelText(
+    String text,
+    _CompressionDigest fallback,
+  ) {
     try {
       final parsed = jsonDecode(_extractJson(text)) as Map<String, dynamic>;
       return _CompressionDigest(
-        memorySummary: _readString(parsed, 'memorySummary', fallback.memorySummary),
-        worldSummary: _readString(parsed, 'worldSummary', fallback.worldSummary),
-        currentScene: _readString(parsed, 'currentScene', fallback.currentScene),
-        naturalBackground: _readString(parsed, 'naturalBackground', fallback.naturalBackground),
+        memorySummary: _readString(
+          parsed,
+          'memorySummary',
+          fallback.memorySummary,
+        ),
+        worldSummary: _readString(
+          parsed,
+          'worldSummary',
+          fallback.worldSummary,
+        ),
+        currentScene: _readString(
+          parsed,
+          'currentScene',
+          fallback.currentScene,
+        ),
+        naturalBackground: _readString(
+          parsed,
+          'naturalBackground',
+          fallback.naturalBackground,
+        ),
         userStatus: _readString(parsed, 'userStatus', fallback.userStatus),
         userAssets: _readString(parsed, 'userAssets', fallback.userAssets),
-        userBackground: _readString(parsed, 'userBackground', fallback.userBackground),
-        activeCharacterStatus: _readString(parsed, 'activeCharacterStatus', fallback.activeCharacterStatus),
-        characterStatuses: _readStringMap(parsed['characterStatuses']) ?? fallback.characterStatuses,
+        userBackground: _readString(
+          parsed,
+          'userBackground',
+          fallback.userBackground,
+        ),
+        activeCharacterStatus: _readString(
+          parsed,
+          'activeCharacterStatus',
+          fallback.activeCharacterStatus,
+        ),
+        characterStatuses:
+            _readStringMap(parsed['characterStatuses']) ??
+            fallback.characterStatuses,
+        newCharacters:
+            _readMapList(parsed['newCharacters']) ?? fallback.newCharacters,
       );
     } catch (_) {
       final trimmed = text.trim();
@@ -876,6 +1371,7 @@ class _CompressionDigest {
     String? userBackground,
     String? activeCharacterStatus,
     Map<String, String>? characterStatuses,
+    List<Map<String, dynamic>>? newCharacters,
   }) {
     return _CompressionDigest(
       memorySummary: memorySummary ?? this.memorySummary,
@@ -885,8 +1381,10 @@ class _CompressionDigest {
       userStatus: userStatus ?? this.userStatus,
       userAssets: userAssets ?? this.userAssets,
       userBackground: userBackground ?? this.userBackground,
-      activeCharacterStatus: activeCharacterStatus ?? this.activeCharacterStatus,
+      activeCharacterStatus:
+          activeCharacterStatus ?? this.activeCharacterStatus,
       characterStatuses: characterStatuses ?? this.characterStatuses,
+      newCharacters: newCharacters ?? this.newCharacters,
     );
   }
 
@@ -900,7 +1398,11 @@ class _CompressionDigest {
     return trimmed;
   }
 
-  static String _readString(Map<String, dynamic> parsed, String key, String fallback) {
+  static String _readString(
+    Map<String, dynamic> parsed,
+    String key,
+    String fallback,
+  ) {
     final value = parsed[key];
     if (value is String && value.trim().isNotEmpty) {
       return value.trim();
@@ -914,9 +1416,21 @@ class _CompressionDigest {
     }
     return {
       for (final entry in value.entries)
-        if (entry.key is String && entry.value is String && (entry.value as String).trim().isNotEmpty)
+        if (entry.key is String &&
+            entry.value is String &&
+            (entry.value as String).trim().isNotEmpty)
           entry.key as String: (entry.value as String).trim(),
     };
+  }
+
+  static List<Map<String, dynamic>>? _readMapList(Object? value) {
+    if (value is! List) {
+      return null;
+    }
+    return [
+      for (final item in value)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
   }
 }
 
@@ -929,10 +1443,14 @@ String _composeNaturalBackground({
   final parts = <String>[
     if (world.summary.trim().isNotEmpty) world.summary.trim(),
     if (world.currentScene.trim().isNotEmpty) world.currentScene.trim(),
-    if (userProfile.persona.trim().isNotEmpty) '用户人设：${userProfile.persona.trim()}',
-    if (userProfile.status.trim().isNotEmpty) '用户状态：${userProfile.status.trim()}',
-    if (userProfile.assets.trim().isNotEmpty) '用户资产：${userProfile.assets.trim()}',
-    if (activeCharacter?.name.trim().isNotEmpty ?? false) '当前角色：${activeCharacter!.name}（${activeCharacter.status.trim()}）',
+    if (userProfile.persona.trim().isNotEmpty)
+      '用户人设：${userProfile.persona.trim()}',
+    if (userProfile.status.trim().isNotEmpty)
+      '用户状态：${userProfile.status.trim()}',
+    if (userProfile.assets.trim().isNotEmpty)
+      '用户资产：${userProfile.assets.trim()}',
+    if (activeCharacter?.name.trim().isNotEmpty ?? false)
+      '当前角色：${activeCharacter!.name}（${activeCharacter.status.trim()}）',
     if (characters.isNotEmpty)
       '角色：${characters.take(4).map((character) => '${character.name}=${character.status}').join('；')}',
   ];

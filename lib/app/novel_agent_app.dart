@@ -330,6 +330,7 @@ class _ChatPageState extends State<ChatPage> {
             child: _SettingsPanel(controller: controller),
           ),
           onCompress: () => _confirmCompress(context, controller),
+          onCancel: controller.cancelActiveOperation,
           onSend: _send,
         ),
       ],
@@ -371,6 +372,7 @@ class _Composer extends StatelessWidget {
     required this.onRemoveImage,
     required this.onOpenSettings,
     required this.onCompress,
+    required this.onCancel,
     required this.onSend,
   });
 
@@ -381,6 +383,7 @@ class _Composer extends StatelessWidget {
   final ValueChanged<String> onRemoveImage;
   final VoidCallback onOpenSettings;
   final VoidCallback onCompress;
+  final VoidCallback onCancel;
   final VoidCallback onSend;
 
   @override
@@ -534,7 +537,7 @@ class _Composer extends StatelessWidget {
               SizedBox.square(
                 dimension: 40,
                 child: IconButton.filled(
-                  tooltip: '发送',
+                  tooltip: controller.isLoading ? '中断生成' : '发送',
                   padding: EdgeInsets.zero,
                   iconSize: 20,
                   style: IconButton.styleFrom(
@@ -542,13 +545,9 @@ class _Composer extends StatelessWidget {
                     minimumSize: const Size.square(40),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  onPressed: controller.isLoading ? null : onSend,
+                  onPressed: controller.isLoading ? onCancel : onSend,
                   icon: controller.isLoading
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
+                      ? const Icon(Icons.stop)
                       : const Icon(Icons.arrow_upward),
                 ),
               ),
@@ -770,6 +769,7 @@ class _WorldPanelState extends State<_WorldPanel> {
   late final TextEditingController _naturalBackground;
   late final TextEditingController _scene;
   late final TextEditingController _rules;
+  final _generatePrompt = TextEditingController();
 
   @override
   void initState() {
@@ -789,6 +789,7 @@ class _WorldPanelState extends State<_WorldPanel> {
     _naturalBackground.dispose();
     _scene.dispose();
     _rules.dispose();
+    _generatePrompt.dispose();
     super.dispose();
   }
 
@@ -825,6 +826,50 @@ class _WorldPanelState extends State<_WorldPanel> {
           decoration: const InputDecoration(labelText: '硬规则，每行一条'),
         ),
         const SizedBox(height: 12),
+        TextField(
+          controller: _generatePrompt,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: '输入需求，AI 生成/补充世界观和角色',
+            hintText: '例如：边境领主，有兵种、贵族敌人、财富和阵亡记录',
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: widget.controller.isLoading
+                    ? null
+                    : () async {
+                        await widget.controller.generateScenarioFromPrompt(
+                          _generatePrompt.text,
+                          append: false,
+                        );
+                        _syncFromController();
+                      },
+                icon: const Icon(Icons.auto_fix_high_outlined),
+                label: const Text('生成设定'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: widget.controller.isLoading
+                    ? null
+                    : () async {
+                        await widget.controller.generateScenarioFromPrompt(
+                          _generatePrompt.text,
+                        );
+                        _syncFromController();
+                      },
+                icon: const Icon(Icons.add_link_outlined),
+                label: const Text('补充上一版'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: () async {
             await widget.controller.updateWorld(
@@ -846,6 +891,17 @@ class _WorldPanelState extends State<_WorldPanel> {
         ),
       ],
     );
+  }
+
+  void _syncFromController() {
+    final world = widget.controller.world;
+    setState(() {
+      _title.text = world.title;
+      _summary.text = world.summary;
+      _naturalBackground.text = world.narrativeBackground;
+      _scene.text = world.currentScene;
+      _rules.text = world.rules.join('\n');
+    });
   }
 }
 
@@ -1007,6 +1063,16 @@ class _CharactersPanelState extends State<_CharactersPanel> {
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       Text('${character.role} · ${character.visibility.label}'),
+                      Text(
+                        '语气：${character.voice}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        '目标：${character.goal}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       Text(
                         '状态：${character.status}',
                         maxLines: 1,

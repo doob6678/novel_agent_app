@@ -13,7 +13,8 @@ class NovelAgentBootstrapShell extends StatefulWidget {
   const NovelAgentBootstrapShell({super.key});
 
   @override
-  State<NovelAgentBootstrapShell> createState() => _NovelAgentBootstrapShellState();
+  State<NovelAgentBootstrapShell> createState() =>
+      _NovelAgentBootstrapShellState();
 }
 
 class _NovelAgentBootstrapShellState extends State<NovelAgentBootstrapShell>
@@ -41,6 +42,8 @@ class _NovelAgentBootstrapShellState extends State<NovelAgentBootstrapShell>
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
       _controller?.flush();
+    } else if (state == AppLifecycleState.resumed) {
+      _controller?.refreshFromRepository();
     }
   }
 
@@ -53,16 +56,51 @@ class _NovelAgentBootstrapShellState extends State<NovelAgentBootstrapShell>
           _controller = snapshot.data;
           return NovelAgentApp(controller: snapshot.data!);
         }
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          themeMode: ThemeMode.system,
-          theme: ThemeData(useMaterial3: true, brightness: Brightness.light),
-          darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark),
-          home: const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          ),
-        );
+        return const _WarmBootApp();
       },
+    );
+  }
+}
+
+class _WarmBootApp extends StatelessWidget {
+  const _WarmBootApp();
+
+  @override
+  Widget build(BuildContext context) {
+    const lightBackground = Color(0xFFF0EFEA);
+    const darkBackground = Color(0xFF120F0D);
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      themeMode: ThemeMode.system,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: lightBackground,
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: darkBackground,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFFB9794B),
+          brightness: Brightness.dark,
+          primary: const Color(0xFFE0A15A),
+        ),
+      ),
+      home: const Scaffold(
+        body: SizedBox.expand(
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: darkBackground),
+            child: Center(
+              child: SizedBox(
+                width: 26,
+                height: 26,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
