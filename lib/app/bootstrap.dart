@@ -11,7 +11,9 @@ class NovelAgentBootstrap {
   static const _boxName = 'novel_agent';
   static const _conversationBoxName = 'novel_agent_conversation_messages';
 
-  static Future<NovelAgentController> createController() async {
+  static Future<NovelAgentController> createController({
+    bool loadImmediately = true,
+  }) async {
     await Hive.initFlutter();
     final box = await Hive.openBox<dynamic>(_boxName);
     final conversationBox = await Hive.openLazyBox<dynamic>(
@@ -28,7 +30,9 @@ class NovelAgentBootstrap {
       memoryExtractor: MemoryExtractor(),
       initialConfig: _initialProviderConfig(),
     );
-    await controller.load(hydrateMessages: false);
+    if (loadImmediately) {
+      await controller.load(hydrateMessages: false);
+    }
     return controller;
   }
 

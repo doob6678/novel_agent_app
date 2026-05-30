@@ -28,19 +28,21 @@ class _NovelAgentBootstrapShellState extends State<NovelAgentBootstrapShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _controllerFuture = NovelAgentBootstrap.createController()
-      ..then((controller) {
-        _controller = controller;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) {
-            return;
-          }
-          unawaited(() async {
-            await controller.hydrateActiveConversationMessages();
-            await controller.recoverInterruptedGeneration();
-          }());
-        });
-      });
+    _controllerFuture =
+        NovelAgentBootstrap.createController(loadImmediately: false)
+          ..then((controller) {
+            _controller = controller;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) {
+                return;
+              }
+              unawaited(() async {
+                await controller.load(hydrateMessages: false);
+                await controller.hydrateActiveConversationMessages();
+                await controller.recoverInterruptedGeneration();
+              }());
+            });
+          });
   }
 
   @override

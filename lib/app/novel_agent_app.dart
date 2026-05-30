@@ -92,6 +92,9 @@ class HomeShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!controller.isLoaded) {
+      return const _LoadingHomeShell();
+    }
     return Scaffold(
       appBar: AppBar(
         leading: Builder(
@@ -124,6 +127,123 @@ class HomeShell extends StatelessWidget {
       ),
       drawer: _MainDrawer(controller: controller),
       body: SafeArea(child: ChatPage(controller: controller)),
+    );
+  }
+}
+
+class _LoadingHomeShell extends StatelessWidget {
+  const _LoadingHomeShell();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      appBar: _LoadingAppBar(),
+      body: Column(
+        children: [
+          Expanded(child: _ChatLoadingSkeleton()),
+          _LoadingComposerSkeleton(),
+        ],
+      ),
+    );
+  }
+}
+
+class _LoadingAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const _LoadingAppBar();
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBar(
+      leading: const IconButton(
+        tooltip: '打开菜单',
+        onPressed: null,
+        icon: Icon(Icons.menu),
+      ),
+      title: const Text('Novel Agent'),
+    );
+  }
+}
+
+class _LoadingComposerSkeleton extends StatelessWidget {
+  const _LoadingComposerSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('loading-composer-skeleton'),
+      padding: EdgeInsets.fromLTRB(
+        8,
+        6,
+        8,
+        8 + MediaQuery.of(context).padding.bottom,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          SizedBox(
+            width: 38,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _SkeletonSquare(color: scheme.surfaceContainerHighest),
+                const SizedBox(height: 4),
+                _SkeletonSquare(color: scheme.surfaceContainerHighest),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Container(
+              height: 44,
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          _SkeletonSquare(color: scheme.surfaceContainerHighest),
+          const SizedBox(width: 2),
+          _SkeletonSquare(color: scheme.surfaceContainerHighest),
+          const SizedBox(width: 2),
+          SizedBox.square(
+            dimension: 40,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SkeletonSquare extends StatelessWidget {
+  const _SkeletonSquare({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: 36,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(18),
+        ),
+      ),
     );
   }
 }

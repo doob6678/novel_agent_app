@@ -56,6 +56,27 @@ void main() {
     },
   );
 
+  testWidgets(
+    'renders real app loading shell before controller metadata loads',
+    (tester) async {
+      final controller = buildController();
+
+      await tester.pumpWidget(NovelAgentApp(controller: controller));
+      await tester.pump();
+
+      expect(find.text('Novel Agent'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('chat-history-skeleton')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('loading-composer-skeleton')),
+        findsOneWidget,
+      );
+      expect(find.byType(NavigationBar), findsNothing);
+    },
+  );
+
   testWidgets('can manually switch from system theme to dark mode', (
     tester,
   ) async {
