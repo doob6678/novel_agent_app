@@ -102,7 +102,7 @@ class NovelAgentController extends ChangeNotifier {
         !_sandboxes.any((sandbox) => sandbox.id == _currentSandboxId)) {
       _currentSandboxId = _sandboxes.first.id;
     }
-    _loadCurrentSandboxState();
+    await _loadCurrentSandboxState();
     _recalculateEstimatedContextTokens();
     _loaded = true;
     notifyListeners();
@@ -243,7 +243,7 @@ class NovelAgentController extends ChangeNotifier {
     _sandboxes = [..._sandboxes, sandbox];
     _currentSandboxId = sandbox.id;
     _settings = _settings.copyWith(activeSandboxId: sandbox.id);
-    _loadCurrentSandboxState();
+    await _loadCurrentSandboxState();
     await _persist();
     notifyListeners();
     return sandbox;
@@ -255,7 +255,7 @@ class NovelAgentController extends ChangeNotifier {
     }
     _currentSandboxId = sandboxId;
     _settings = _settings.copyWith(activeSandboxId: sandboxId);
-    _loadCurrentSandboxState();
+    await _loadCurrentSandboxState();
     await _repository.saveAppSettings(_settings);
     notifyListeners();
   }
@@ -293,7 +293,7 @@ class NovelAgentController extends ChangeNotifier {
     _updateCurrentSandbox(
       (sandbox) => sandbox.copyWith(activeConversationId: conversationId),
     );
-    _messages = currentConversation.messages;
+    await _hydrateCurrentConversationMessages();
     _recalculateEstimatedContextTokens();
     await _persist();
     notifyListeners();
@@ -319,7 +319,7 @@ class NovelAgentController extends ChangeNotifier {
         !_sandboxes.any((sandbox) => sandbox.id == _currentSandboxId)) {
       _currentSandboxId = _sandboxes.first.id;
     }
-    _loadCurrentSandboxState();
+    await _loadCurrentSandboxState();
     _recalculateEstimatedContextTokens();
     _loaded = true;
     notifyListeners();
@@ -779,6 +779,7 @@ class NovelAgentController extends ChangeNotifier {
     await _repository.saveWorldBible(_world);
     await _repository.saveUserProfile(_userProfile);
     await _repository.saveCharacters(_characters);
+    await _saveCurrentConversationMessages();
     await _repository.saveSandboxes(_sandboxes);
     notifyListeners();
   }
@@ -1085,6 +1086,7 @@ class NovelAgentController extends ChangeNotifier {
     );
     _settings = _settings.copyWith(activeSandboxId: _currentSandboxId);
     await _repository.saveAppSettings(_settings);
+    await _saveCurrentConversationMessages();
     await _repository.saveSandboxes(_sandboxes);
     await _repository.saveMessages(_messages);
     await _repository.saveMemories(_memories);
@@ -1109,6 +1111,7 @@ class NovelAgentController extends ChangeNotifier {
         updatedAt: DateTime.now(),
       ),
     );
+    await _saveCurrentConversationMessages();
     await _repository.saveSandboxes(_sandboxes);
     await _repository.saveMessages(_messages);
   }
@@ -1126,7 +1129,7 @@ class NovelAgentController extends ChangeNotifier {
     return TokenEstimator.estimateMessages(_messages).totalTokens;
   }
 
-  void _loadCurrentSandboxState() {
+  Future<void> _loadCurrentSandboxState() async {
     final sandbox = currentSandbox;
     _config = sandbox.providerConfig;
     _userProfile = sandbox.userProfile;
@@ -1151,6 +1154,40 @@ class NovelAgentController extends ChangeNotifier {
     _messages = _currentConversationId == null
         ? const []
         : currentConversation.messages;
+    await _hydrateCurrentConversationMessages();
+  }
+
+  Future<void> _hydrateCurrentConversationMessages() async {
+    final sandboxId = _currentSandboxId;
+    final conversationId = _currentConversationId;
+    if (sandboxId == null || conversationId == null) {
+      _messages = const [];
+      return;
+    }
+    final embeddedMessages = currentConversation.messages;
+    final storedMessages = await _repository.loadConversationMessages(
+      sandboxId,
+      conversationId,
+    );
+    final useEmbeddedMessages = embeddedMessages.length > storedMessages.length;
+    _messages = useEmbeddedMessages ? embeddedMessages : storedMessages;
+    if (useEmbeddedMessages) {
+      await _saveCurrentConversationMessages();
+    }
+    _syncCurrentConversation();
+  }
+
+  Future<void> _saveCurrentConversationMessages() async {
+    final sandboxId = _currentSandboxId;
+    final conversationId = _currentConversationId;
+    if (sandboxId == null || conversationId == null) {
+      return;
+    }
+    await _repository.saveConversationMessages(
+      sandboxId,
+      conversationId,
+      _messages,
+    );
   }
 
   Sandbox _createDefaultSandbox() {

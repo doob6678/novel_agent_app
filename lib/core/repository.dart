@@ -7,6 +7,15 @@ abstract class NovelAgentRepository {
   Future<void> saveAppSettings(AppSettings value);
   Future<List<Sandbox>> loadSandboxes();
   Future<void> saveSandboxes(List<Sandbox> value);
+  Future<List<ChatMessage>> loadConversationMessages(
+    String sandboxId,
+    String conversationId,
+  );
+  Future<void> saveConversationMessages(
+    String sandboxId,
+    String conversationId,
+    List<ChatMessage> value,
+  );
   Future<ProviderConfig?> loadProviderConfig();
   Future<void> saveProviderConfig(ProviderConfig value);
   Future<UserProfile?> loadUserProfile();
@@ -32,6 +41,11 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
   static const charactersKey = 'characters';
   static const messagesKey = 'messages';
   static const memoriesKey = 'memories';
+  static const conversationMessagesPrefix = 'conversation_messages';
+
+  String _conversationMessagesKey(String sandboxId, String conversationId) {
+    return '${conversationMessagesPrefix}_${sandboxId}_$conversationId';
+  }
 
   final Box<dynamic> _box;
 
@@ -53,13 +67,28 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
   Future<List<Sandbox>> loadSandboxes() async {
     final value = _box.get(sandboxesKey);
     if (value is List) {
-      final sandboxes = value.whereType<Map>().map<Sandbox>(Sandbox.fromJson).toList();
+      final sandboxes = value
+          .whereType<Map>()
+          .map<Sandbox>(Sandbox.fromJson)
+          .toList();
       if (sandboxes.isNotEmpty) {
-        return sandboxes;
+        for (final sandbox in sandboxes) {
+          for (final conversation in sandbox.conversations) {
+            if (conversation.messages.isNotEmpty) {
+              await saveConversationMessages(
+                sandbox.id,
+                conversation.id,
+                conversation.messages,
+              );
+            }
+          }
+        }
+        return _stripConversationMessages(sandboxes);
       }
     }
 
-    final provider = await loadProviderConfig() ??
+    final provider =
+        await loadProviderConfig() ??
         const ProviderConfig(
           baseUrl: ProviderConfig.defaultBaseUrl,
           apiKey: '',
@@ -74,10 +103,16 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
     final conversation = Conversation(
       id: Conversation.defaultConversationId,
       name: '默认对话',
-      messages: messages,
       createdAt: now,
       updatedAt: now,
     );
+    if (messages.isNotEmpty) {
+      await saveConversationMessages(
+        Sandbox.defaultSandboxId,
+        conversation.id,
+        messages,
+      );
+    }
     return [
       Sandbox(
         id: Sandbox.defaultSandboxId,
@@ -98,7 +133,71 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
 
   @override
   Future<void> saveSandboxes(List<Sandbox> value) async {
-    await _box.put(sandboxesKey, value.map((item) => item.toJson()).toList());
+    for (final sandbox in value) {
+      for (final conversation in sandbox.conversations) {
+        if (conversation.messages.isNotEmpty) {
+          await saveConversationMessages(
+            sandbox.id,
+            conversation.id,
+            conversation.messages,
+          );
+        }
+      }
+    }
+    final stripped = _stripConversationMessages(value);
+    await _box.put(
+      sandboxesKey,
+      stripped.map((item) => item.toJson()).toList(),
+    );
+  }
+
+  @override
+  Future<List<ChatMessage>> loadConversationMessages(
+    String sandboxId,
+    String conversationId,
+  ) async {
+    final key = _conversationMessagesKey(sandboxId, conversationId);
+    final value = _box.get(key);
+    if (value is List) {
+      return value
+          .whereType<Map>()
+          .map<ChatMessage>((json) => ChatMessage.fromJson(json))
+          .toList();
+    }
+    if (sandboxId == Sandbox.defaultSandboxId &&
+        conversationId == Conversation.defaultConversationId) {
+      return loadMessages();
+    }
+    return const [];
+  }
+
+  @override
+  Future<void> saveConversationMessages(
+    String sandboxId,
+    String conversationId,
+    List<ChatMessage> value,
+  ) async {
+    await _box.put(
+      _conversationMessagesKey(sandboxId, conversationId),
+      value.map((item) => item.toJson()).toList(),
+    );
+    if (sandboxId == Sandbox.defaultSandboxId &&
+        conversationId == Conversation.defaultConversationId) {
+      await saveMessages(value);
+    }
+  }
+
+  List<Sandbox> _stripConversationMessages(List<Sandbox> value) {
+    return value
+        .map(
+          (sandbox) => sandbox.copyWith(
+            conversations: [
+              for (final conversation in sandbox.conversations)
+                conversation.copyWith(messages: const []),
+            ],
+          ),
+        )
+        .toList();
   }
 
   @override
@@ -138,10 +237,7 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
     return const WorldBible(
       title: '雾都边境',
       summary: '蒸汽城邦、旧神遗迹与失控记忆共存的小说世界。',
-      rules: [
-        '不得推翻已确认世界观',
-        '新增设定必须兼容现有设定',
-      ],
+      rules: ['不得推翻已确认世界观', '新增设定必须兼容现有设定'],
       currentScene: '第一幕：黑塔下的风暴将起。',
     );
   }
@@ -181,7 +277,10 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
   Future<List<ChatMessage>> loadMessages() async {
     final value = _box.get(messagesKey);
     if (value is List) {
-      return value.whereType<Map>().map<ChatMessage>((json) => ChatMessage.fromJson(json)).toList();
+      return value
+          .whereType<Map>()
+          .map<ChatMessage>((json) => ChatMessage.fromJson(json))
+          .toList();
     }
     return const [];
   }
@@ -195,7 +294,10 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
   Future<List<MemoryItem>> loadMemories() async {
     final value = _box.get(memoriesKey);
     if (value is List) {
-      return value.whereType<Map>().map<MemoryItem>((json) => MemoryItem.fromJson(json)).toList();
+      return value
+          .whereType<Map>()
+          .map<MemoryItem>((json) => MemoryItem.fromJson(json))
+          .toList();
     }
     return const [];
   }

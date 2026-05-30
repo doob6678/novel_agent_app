@@ -7,11 +7,23 @@ class FakeNovelAgentRepository implements NovelAgentRepository {
   UserProfile userProfile = const UserProfile(name: '杜白');
   WorldBible world = const WorldBible(title: '雾都边境', summary: '蒸汽城邦与旧神遗迹并存。');
   List<CharacterCard> characters = const [
-    CharacterCard(id: 'c1', name: '林鸦', role: '边境侦探', voice: '冷静', goal: '查案', status: '待命'),
+    CharacterCard(
+      id: 'c1',
+      name: '林鸦',
+      role: '边境侦探',
+      voice: '冷静',
+      goal: '查案',
+      status: '待命',
+    ),
   ];
   List<ChatMessage> messages = const [];
   List<MemoryItem> memories = const [];
   List<Sandbox> sandboxes = const [];
+  final Map<String, List<ChatMessage>> conversationMessages = {};
+
+  String _conversationKey(String sandboxId, String conversationId) {
+    return '$sandboxId::$conversationId';
+  }
 
   @override
   Future<AppSettings?> loadAppSettings() async => settings;
@@ -27,6 +39,39 @@ class FakeNovelAgentRepository implements NovelAgentRepository {
   @override
   Future<void> saveSandboxes(List<Sandbox> value) async {
     sandboxes = value;
+    for (final sandbox in value) {
+      for (final conversation in sandbox.conversations) {
+        if (conversation.messages.isNotEmpty) {
+          await saveConversationMessages(
+            sandbox.id,
+            conversation.id,
+            conversation.messages,
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  Future<List<ChatMessage>> loadConversationMessages(
+    String sandboxId,
+    String conversationId,
+  ) async {
+    return conversationMessages[_conversationKey(sandboxId, conversationId)] ??
+        const [];
+  }
+
+  @override
+  Future<void> saveConversationMessages(
+    String sandboxId,
+    String conversationId,
+    List<ChatMessage> value,
+  ) async {
+    conversationMessages[_conversationKey(sandboxId, conversationId)] = value;
+    if (sandboxId == Sandbox.defaultSandboxId &&
+        conversationId == Conversation.defaultConversationId) {
+      messages = value;
+    }
   }
 
   @override

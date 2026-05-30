@@ -37,27 +37,41 @@ NovelAgentController buildController(FakeNovelAgentRepository repository) {
 }
 
 void main() {
-  test('controller creates sandboxes and conversations and switches active scope', () async {
-    final repository = FakeNovelAgentRepository();
-    final controller = buildController(repository);
+  test(
+    'controller creates sandboxes and conversations and switches active scope',
+    () async {
+      final repository = FakeNovelAgentRepository();
+      final controller = buildController(repository);
 
-    await controller.load();
+      await controller.load();
 
-    expect(controller.sandboxes, hasLength(1));
-    expect(controller.currentSandbox.id, Sandbox.defaultSandboxId);
-    expect(controller.currentConversation.id, Conversation.defaultConversationId);
+      expect(controller.sandboxes, hasLength(1));
+      expect(controller.currentSandbox.id, Sandbox.defaultSandboxId);
+      expect(
+        controller.currentConversation.id,
+        Conversation.defaultConversationId,
+      );
 
-    final secondSandbox = await controller.createSandbox(name: '赛博城');
-    final secondConversation = await controller.createConversation(name: '第一幕');
+      final secondSandbox = await controller.createSandbox(name: '赛博城');
+      final secondConversation = await controller.createConversation(
+        name: '第一幕',
+      );
 
-    expect(controller.currentSandbox.id, secondSandbox.id);
-    expect(controller.currentConversation.id, secondConversation.id);
-    expect(controller.currentSandbox.conversations.map((item) => item.id), contains(secondConversation.id));
+      expect(controller.currentSandbox.id, secondSandbox.id);
+      expect(controller.currentConversation.id, secondConversation.id);
+      expect(
+        controller.currentSandbox.conversations.map((item) => item.id),
+        contains(secondConversation.id),
+      );
 
-    await controller.selectSandbox(Sandbox.defaultSandboxId);
-    expect(controller.currentSandbox.id, Sandbox.defaultSandboxId);
-    expect(controller.currentConversation.id, Conversation.defaultConversationId);
-  });
+      await controller.selectSandbox(Sandbox.defaultSandboxId);
+      expect(controller.currentSandbox.id, Sandbox.defaultSandboxId);
+      expect(
+        controller.currentConversation.id,
+        Conversation.defaultConversationId,
+      );
+    },
+  );
 
   test('messages are saved and loaded per conversation', () async {
     final repository = FakeNovelAgentRepository();
@@ -77,7 +91,9 @@ void main() {
     final branchConversation = repository.sandboxes
         .singleWhere((sandbox) => sandbox.id == Sandbox.defaultSandboxId)
         .conversations
-        .singleWhere((conversation) => conversation.id == secondConversation.id);
+        .singleWhere(
+          (conversation) => conversation.id == secondConversation.id,
+        );
 
     expect(defaultConversation.messages.first.content, '第一条对话');
     expect(branchConversation.messages.first.content, '第二条对话');
@@ -89,26 +105,145 @@ void main() {
     expect(controller.messages.first.content, '第二条对话');
   });
 
-  test('hive repository migrates legacy single-chat data into the default sandbox conversation', () async {
-    final tempDir = await Directory.systemTemp.createTemp('novel-agent-sandbox-test-');
-    Hive.init(tempDir.path);
-    final box = await Hive.openBox<dynamic>('novel_agent_test');
-    addTearDown(() async {
-      await box.close();
-      await Hive.deleteFromDisk();
-      await tempDir.delete(recursive: true);
-    });
+  test(
+    'hive repository migrates legacy single-chat data into the default sandbox conversation',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'novel-agent-sandbox-test-',
+      );
+      Hive.init(tempDir.path);
+      final box = await Hive.openBox<dynamic>('novel_agent_test');
+      addTearDown(() async {
+        await box.close();
+        await Hive.deleteFromDisk();
+        await tempDir.delete(recursive: true);
+      });
 
-    await box.put(HiveNovelAgentRepository.messagesKey, [
-      const ChatMessage(role: ChatRole.user, content: '旧消息').toJson(),
-    ]);
+      await box.put(HiveNovelAgentRepository.messagesKey, [
+        const ChatMessage(role: ChatRole.user, content: '旧消息').toJson(),
+      ]);
 
-    final repository = HiveNovelAgentRepository(box);
-    final sandboxes = await repository.loadSandboxes();
-    final migratedConversation = sandboxes.single.conversations.single;
+      final repository = HiveNovelAgentRepository(box);
+      final sandboxes = await repository.loadSandboxes();
+      final migratedConversation = sandboxes.single.conversations.single;
 
-    expect(sandboxes.single.id, Sandbox.defaultSandboxId);
-    expect(migratedConversation.id, Conversation.defaultConversationId);
-    expect(migratedConversation.messages.single.content, '旧消息');
-  });
+      expect(sandboxes.single.id, Sandbox.defaultSandboxId);
+      expect(migratedConversation.id, Conversation.defaultConversationId);
+      expect(migratedConversation.messages, isEmpty);
+      final migratedMessages = await repository.loadConversationMessages(
+        Sandbox.defaultSandboxId,
+        Conversation.defaultConversationId,
+      );
+      expect(migratedMessages.single.content, '旧消息');
+    },
+  );
+
+  test(
+    'hive repository stores conversation bodies outside sandbox metadata',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'novel-agent-sandbox-test-',
+      );
+      Hive.init(tempDir.path);
+      final box = await Hive.openBox<dynamic>('novel_agent_test');
+      addTearDown(() async {
+        await box.close();
+        await Hive.deleteFromDisk();
+        await tempDir.delete(recursive: true);
+      });
+
+      final now = DateTime.now();
+      final repository = HiveNovelAgentRepository(box);
+      await repository.saveSandboxes([
+        Sandbox(
+          id: 'sandbox-a',
+          name: '沙盒 A',
+          providerConfig: const ProviderConfig(
+            baseUrl: 'https://api.example.com/v1',
+            apiKey: 'test-key',
+            model: 'gpt-5.5',
+          ),
+          userProfile: const UserProfile(name: '杜白'),
+          world: const WorldBible(title: '边境', summary: '测试世界'),
+          characters: const [],
+          memories: const [],
+          conversations: [
+            Conversation(
+              id: 'conversation-a',
+              name: '主线',
+              messages: const [
+                ChatMessage(role: ChatRole.user, content: '正文消息'),
+              ],
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+          activeConversationId: 'conversation-a',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ]);
+
+      final rawSandboxes =
+          box.get(HiveNovelAgentRepository.sandboxesKey) as List;
+      final rawConversation =
+          ((rawSandboxes.single as Map)['conversations'] as List).single as Map;
+      expect(rawConversation['messages'], isEmpty);
+
+      final loadedSandboxes = await repository.loadSandboxes();
+      expect(loadedSandboxes.single.conversations.single.messages, isEmpty);
+      final loadedMessages = await repository.loadConversationMessages(
+        'sandbox-a',
+        'conversation-a',
+      );
+      expect(loadedMessages.single.content, '正文消息');
+    },
+  );
+
+  test(
+    'controller hydrates active conversation from separate message store',
+    () async {
+      final repository = FakeNovelAgentRepository();
+      final now = DateTime.now();
+      repository.settings = const AppSettings(activeSandboxId: 'sandbox-a');
+      repository.sandboxes = [
+        Sandbox(
+          id: 'sandbox-a',
+          name: '沙盒 A',
+          providerConfig: const ProviderConfig(
+            baseUrl: 'https://api.example.com/v1',
+            apiKey: 'test-key',
+            model: 'gpt-5.5',
+            stream: false,
+          ),
+          userProfile: const UserProfile(name: '杜白'),
+          world: const WorldBible(title: '边境', summary: '测试世界'),
+          characters: const [],
+          memories: const [],
+          conversations: [
+            Conversation(
+              id: 'conversation-a',
+              name: '主线',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+          activeConversationId: 'conversation-a',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ];
+      await repository.saveConversationMessages(
+        'sandbox-a',
+        'conversation-a',
+        const [ChatMessage(role: ChatRole.user, content: '单独存储消息')],
+      );
+
+      final controller = buildController(repository);
+      await controller.load();
+
+      expect(controller.messages.single.content, '单独存储消息');
+      expect(controller.currentConversation.messages.single.content, '单独存储消息');
+    },
+  );
 }
