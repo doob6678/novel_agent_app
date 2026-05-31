@@ -288,6 +288,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('高级参数'), findsOneWidget);
+      expect(find.text('总结门限 200k tokens'), findsOneWidget);
       expect(find.text('OPENAI_BASE_URL'), findsNothing);
 
       await tester.tap(
@@ -364,7 +365,12 @@ void main() {
     expect(controller.config.baseUrl, ProviderConfig.deepseekBaseUrl);
     expect(controller.config.model, ProviderConfig.deepseekModel);
     expect(controller.config.supportsVision, isFalse);
+    expect(find.byKey(const ValueKey('panel-对话设置')), findsNothing);
 
+    await tester.tap(find.byTooltip('对话设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('advanced-provider-settings')));
+    await tester.pumpAndSettle();
     await tester.dragUntilVisible(
       find.byKey(const ValueKey('provider-preset-openai')),
       find.byType(ListView).last,
@@ -377,6 +383,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.config.model, ProviderConfig.defaultModel);
     expect(controller.config.supportsVision, isTrue);
+    expect(find.byKey(const ValueKey('panel-对话设置')), findsNothing);
   });
 
   testWidgets(

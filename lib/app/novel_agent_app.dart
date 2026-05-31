@@ -1117,7 +1117,6 @@ class _CharactersPanelState extends State<_CharactersPanel> {
         ),
         const SizedBox(height: 8),
         FilledButton.icon(
-          key: const ValueKey('provider-save-button'),
           onPressed: () async {
             await controller.updateUserProfile(
               controller.userProfile.copyWith(
@@ -1365,7 +1364,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
         ),
         _NumberSlider(
           icon: Icons.compress_outlined,
-          label: '总结门限 ${_summaryThreshold.round()} tokens',
+          label: '总结门限 ${_formatCompactCount(_summaryThreshold.round())} tokens',
           value: _summaryThreshold,
           min: 20000,
           max: 200000,
@@ -1550,6 +1549,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
         stream: _stream,
       ),
     );
+    if (mounted) {
+      Navigator.of(context).maybePop();
+    }
   }
 }
 
@@ -1595,6 +1597,20 @@ class _NumberSlider extends StatelessWidget {
       ],
     );
   }
+}
+
+String _formatCompactCount(int value) {
+  if (value >= 1000000) {
+    return '${(value / 1000000).toStringAsFixed(1)}M';
+  }
+  if (value >= 1000) {
+    final compact = value / 1000;
+    final text = compact >= 10
+        ? compact.toStringAsFixed(0)
+        : compact.toStringAsFixed(1);
+    return '${text.replaceFirst(RegExp(r'\.0$'), '')}k';
+  }
+  return value.toString();
 }
 
 Future<String?> _openSpeakerSheet({
@@ -2335,6 +2351,11 @@ Future<void> _confirmCompress(
   );
   if (confirmed == true) {
     await controller.compressConversation(force: true);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('压缩完成，已更新长期记忆。')),
+      );
+    }
   }
 }
 
