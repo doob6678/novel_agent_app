@@ -94,4 +94,37 @@ void main() {
     expect(content.last['type'], 'image_url');
     expect((content.last['image_url'] as Map<String, dynamic>)['url'], startsWith('data:image/png;base64,'));
   });
+
+  test('rejects image messages when the selected provider has no vision support', () async {
+    final tempFile = await File('${Directory.systemTemp.path}\\novel-agent-image-no-vision.png').writeAsBytes([1, 2, 3, 4]);
+    addTearDown(() async {
+      if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+    });
+
+    final client = OpenAiChatClient(
+      httpClient: MockClient((request) async {
+        fail('image request should not be sent to a text-only provider');
+      }),
+    );
+
+    expect(
+      () => client.complete(
+        config: const ProviderConfig(
+          baseUrl: ProviderConfig.deepseekBaseUrl,
+          apiKey: 'test-key',
+          model: ProviderConfig.deepseekModel,
+          supportsVision: false,
+        ),
+        pack: PromptPack(
+          systemPrompt: '规则',
+          messages: [
+            ChatMessage(role: ChatRole.user, content: '识别图片', imagePaths: [tempFile.path]),
+          ],
+        ),
+      ),
+      throwsA(isA<OpenAiChatException>()),
+    );
+  });
 }

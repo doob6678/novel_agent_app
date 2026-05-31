@@ -413,8 +413,8 @@ class NovelAgentController extends ChangeNotifier {
             '你是手机小说 Agent 的世界观与角色设定生成器。',
             '请只输出 JSON，不要 Markdown，不要解释。',
             'JSON 字段：world, userProfile, characters。',
-            'world 字段：title, summary, currentScene, narrativeBackground, rules, stateLedger。',
-            'stateLedger 字段：assets, forces, casualties, tasks, factions, enemies, locations, companies, entities, notes，全部用字符串数组。',
+            'world 字段：title, summary, currentScene, narrativeBackground, rules, worldFacts。',
+            'worldFacts 是字符串数组，只写已确认的世界事实记忆；不要拆成资产、兵力、任务等固定表格。',
             'userProfile 字段：persona, status, assets, background。',
             'characters 是数组，每个角色字段：id, name, role, voice, goal, status, visibility。',
             'visibility 只能是 public, limited, private。',
@@ -891,8 +891,8 @@ class NovelAgentController extends ChangeNotifier {
           systemPrompt: [
             '你是小说 Agent 的长期记忆压缩器和状态同步器。',
             '请只输出 JSON，不要 Markdown，不要解释。',
-            'JSON 字段：memorySummary, worldSummary, currentScene, naturalBackground, stateLedger, userStatus, userAssets, userBackground, activeCharacterStatus, characterStatuses, newCharacters。',
-            'stateLedger 字段：assets, forces, casualties, tasks, factions, enemies, locations, companies, entities, notes，全部用字符串数组。',
+            'JSON 字段：memorySummary, worldSummary, currentScene, naturalBackground, worldFacts, userStatus, userAssets, userBackground, activeCharacterStatus, characterStatuses, newCharacters。',
+            'worldFacts 是字符串数组，只保留已确认的世界事实记忆；不要拆成资产、兵力、任务等固定表格。',
             'characterStatuses 是对象，key 是角色 id，value 是该角色最新状态。',
             'newCharacters 是数组，用于新增压缩中发现的真实角色、实体、贵族、敌人、士兵队长或公司成员；字段：id, name, role, voice, goal, status, visibility。',
             '必须保留：人物状态、用户体质/财富/持有物、世界规则、任务、资产、死亡/损失、阵营关系、未解决悬念。',
@@ -1026,13 +1026,11 @@ class NovelAgentController extends ChangeNotifier {
           _world.narrativeBackground,
         ),
         rules: _readStringList(worldJson['rules']) ?? _world.rules,
-        stateLedger: worldJson['stateLedger'] is Map
-            ? append
-                  ? _world.stateLedger.merge(
-                      WorldStateLedger.fromJson(worldJson['stateLedger']),
-                    )
-                  : WorldStateLedger.fromJson(worldJson['stateLedger'])
-            : _world.stateLedger,
+        stateLedger: _readScenarioWorldFacts(
+          worldJson,
+          current: _world.stateLedger,
+          append: append,
+        ),
       );
     }
 
@@ -1416,6 +1414,35 @@ List<String>? _readStringList(Object? value) {
   ];
 }
 
+WorldStateLedger _readScenarioWorldFacts(
+  Map<dynamic, dynamic> worldJson, {
+  required WorldStateLedger current,
+  required bool append,
+}) {
+  final incoming = _readWorldFacts(worldJson);
+  if (incoming == null) {
+    return current;
+  }
+  return append ? current.merge(incoming) : incoming;
+}
+
+WorldStateLedger _mergeWorldFactsFromJson(
+  Map<dynamic, dynamic> json,
+  WorldStateLedger fallback,
+) {
+  final incoming = _readWorldFacts(json);
+  return incoming == null ? fallback : fallback.merge(incoming);
+}
+
+WorldStateLedger? _readWorldFacts(Map<dynamic, dynamic> json) {
+  final explicit = json['worldFacts'] ?? json['facts'] ?? json['stateLedger'];
+  if (explicit == null) {
+    return null;
+  }
+  final ledger = WorldStateLedger.fromJson(explicit);
+  return ledger.hasData ? ledger : null;
+}
+
 class _CompressionDigest {
   const _CompressionDigest({
     required this.memorySummary,
@@ -1504,11 +1531,7 @@ class _CompressionDigest {
           'naturalBackground',
           fallback.naturalBackground,
         ),
-        stateLedger: parsed['stateLedger'] is Map
-            ? fallback.stateLedger.merge(
-                WorldStateLedger.fromJson(parsed['stateLedger']),
-              )
-            : fallback.stateLedger,
+        stateLedger: _mergeWorldFactsFromJson(parsed, fallback.stateLedger),
         userStatus: _readString(parsed, 'userStatus', fallback.userStatus),
         userAssets: _readString(parsed, 'userAssets', fallback.userAssets),
         userBackground: _readString(
@@ -1629,7 +1652,7 @@ String _composeNaturalBackground({
     if (userProfile.assets.trim().isNotEmpty)
       '用户资产：${userProfile.assets.trim()}',
     if (world.stateLedger.hasData)
-      '世界状态：${world.stateLedger.toPromptLines().join('；')}',
+      '世界事实：${world.stateLedger.toPromptLines().join('；')}',
     if (activeCharacter?.name.trim().isNotEmpty ?? false)
       '当前角色：${activeCharacter!.name}（${activeCharacter.status.trim()}）',
     if (characters.isNotEmpty)

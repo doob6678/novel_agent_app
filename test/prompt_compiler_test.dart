@@ -14,10 +14,7 @@ void main() {
           summary: '蒸汽城邦与旧神遗迹并存。',
           rules: ['没有万能魔法', '机械义肢需要煤晶驱动'],
           stateLedger: WorldStateLedger(
-            assets: ['银币120枚'],
-            forces: ['弓兵10名'],
-            casualties: ['阵亡2名'],
-            tasks: ['偿还黑塔债务'],
+            facts: ['领地现有银币120枚。', '弓兵10名驻守北墙。', '黑塔债务尚未偿还。'],
           ),
         ),
         characters: const [
@@ -50,8 +47,10 @@ void main() {
       expect(pack.systemPrompt, contains('雾都边境'));
       expect(pack.systemPrompt, contains('银币120枚'));
       expect(pack.systemPrompt, contains('弓兵10名'));
-      expect(pack.systemPrompt, contains('阵亡2名'));
-      expect(pack.systemPrompt, contains('偿还黑塔债务'));
+      expect(pack.systemPrompt, contains('黑塔债务'));
+      expect(pack.systemPrompt, contains('# World Fact Memory'));
+      expect(pack.systemPrompt, isNot(contains('# Structured World State')));
+      expect(pack.systemPrompt, isNot(contains('资产/持有物')));
       expect(pack.systemPrompt, contains('林鸦'));
       expect(pack.systemPrompt, contains('慢热剧情'));
       expect(
@@ -61,4 +60,16 @@ void main() {
       expect(pack.messages.last.content, '门后有什么？');
     },
   );
+
+  test('world ledger is plain fact memory text without category labels', () {
+    final ledger = WorldStateLedger.fromJson({
+      'assets': ['银币120枚'],
+      'tasks': ['修复北墙'],
+    });
+
+    expect(ledger.toPromptLines(), ['银币120枚', '修复北墙']);
+    expect(ledger.toJson(), {
+      'facts': ['银币120枚', '修复北墙'],
+    });
+  });
 }

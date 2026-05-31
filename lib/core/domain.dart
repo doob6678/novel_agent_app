@@ -282,129 +282,51 @@ class ChatMessage {
 }
 
 class WorldStateLedger {
-  const WorldStateLedger({
-    this.assets = const [],
-    this.forces = const [],
-    this.casualties = const [],
-    this.tasks = const [],
-    this.factions = const [],
-    this.enemies = const [],
-    this.locations = const [],
-    this.companies = const [],
-    this.entities = const [],
-    this.notes = const [],
-  });
+  const WorldStateLedger({this.facts = const []});
 
-  final List<String> assets;
-  final List<String> forces;
-  final List<String> casualties;
-  final List<String> tasks;
-  final List<String> factions;
-  final List<String> enemies;
-  final List<String> locations;
-  final List<String> companies;
-  final List<String> entities;
-  final List<String> notes;
+  final List<String> facts;
 
-  bool get hasData =>
-      assets.isNotEmpty ||
-      forces.isNotEmpty ||
-      casualties.isNotEmpty ||
-      tasks.isNotEmpty ||
-      factions.isNotEmpty ||
-      enemies.isNotEmpty ||
-      locations.isNotEmpty ||
-      companies.isNotEmpty ||
-      entities.isNotEmpty ||
-      notes.isNotEmpty;
+  bool get hasData => facts.isNotEmpty;
 
-  WorldStateLedger copyWith({
-    List<String>? assets,
-    List<String>? forces,
-    List<String>? casualties,
-    List<String>? tasks,
-    List<String>? factions,
-    List<String>? enemies,
-    List<String>? locations,
-    List<String>? companies,
-    List<String>? entities,
-    List<String>? notes,
-  }) {
-    return WorldStateLedger(
-      assets: assets ?? this.assets,
-      forces: forces ?? this.forces,
-      casualties: casualties ?? this.casualties,
-      tasks: tasks ?? this.tasks,
-      factions: factions ?? this.factions,
-      enemies: enemies ?? this.enemies,
-      locations: locations ?? this.locations,
-      companies: companies ?? this.companies,
-      entities: entities ?? this.entities,
-      notes: notes ?? this.notes,
-    );
+  WorldStateLedger copyWith({List<String>? facts}) {
+    return WorldStateLedger(facts: facts ?? this.facts);
   }
 
   WorldStateLedger merge(WorldStateLedger incoming) {
-    return WorldStateLedger(
-      assets: _mergeStringLists(assets, incoming.assets),
-      forces: _mergeStringLists(forces, incoming.forces),
-      casualties: _mergeStringLists(casualties, incoming.casualties),
-      tasks: _mergeStringLists(tasks, incoming.tasks),
-      factions: _mergeStringLists(factions, incoming.factions),
-      enemies: _mergeStringLists(enemies, incoming.enemies),
-      locations: _mergeStringLists(locations, incoming.locations),
-      companies: _mergeStringLists(companies, incoming.companies),
-      entities: _mergeStringLists(entities, incoming.entities),
-      notes: _mergeStringLists(notes, incoming.notes),
-    );
+    return WorldStateLedger(facts: _mergeStringLists(facts, incoming.facts));
   }
 
-  List<String> toPromptLines() {
-    return [
-      if (assets.isNotEmpty) '资产/持有物：${assets.join('；')}',
-      if (forces.isNotEmpty) '兵力/人员：${forces.join('；')}',
-      if (casualties.isNotEmpty) '阵亡/损失：${casualties.join('；')}',
-      if (tasks.isNotEmpty) '任务/计划：${tasks.join('；')}',
-      if (factions.isNotEmpty) '阵营/势力：${factions.join('；')}',
-      if (enemies.isNotEmpty) '敌人/威胁：${enemies.join('；')}',
-      if (locations.isNotEmpty) '地点：${locations.join('；')}',
-      if (companies.isNotEmpty) '公司/组织：${companies.join('；')}',
-      if (entities.isNotEmpty) '实体/规则对象：${entities.join('；')}',
-      if (notes.isNotEmpty) '其他状态：${notes.join('；')}',
-    ];
-  }
+  List<String> toPromptLines() => facts;
 
   Map<String, dynamic> toJson() {
-    return {
-      'assets': assets,
-      'forces': forces,
-      'casualties': casualties,
-      'tasks': tasks,
-      'factions': factions,
-      'enemies': enemies,
-      'locations': locations,
-      'companies': companies,
-      'entities': entities,
-      'notes': notes,
-    };
+    return {'facts': facts};
   }
 
   static WorldStateLedger fromJson(Object? value) {
+    if (value is String && value.trim().isNotEmpty) {
+      return WorldStateLedger(facts: [value.trim()]);
+    }
+    if (value is List) {
+      return WorldStateLedger(facts: _readLedgerList(value));
+    }
     if (value is! Map) {
       return const WorldStateLedger();
     }
-    return WorldStateLedger(
-      assets: _readLedgerList(value['assets']),
-      forces: _readLedgerList(value['forces']),
-      casualties: _readLedgerList(value['casualties']),
-      tasks: _readLedgerList(value['tasks']),
-      factions: _readLedgerList(value['factions']),
-      enemies: _readLedgerList(value['enemies']),
-      locations: _readLedgerList(value['locations']),
-      companies: _readLedgerList(value['companies']),
-      entities: _readLedgerList(value['entities']),
-      notes: _readLedgerList(value['notes']),
-    );
+    final facts = <String>[
+      ..._readLedgerList(value['facts']),
+      ..._readLedgerList(value['worldFacts']),
+      ..._readLedgerList(value['assets']),
+      ..._readLedgerList(value['forces']),
+      ..._readLedgerList(value['casualties']),
+      ..._readLedgerList(value['tasks']),
+      ..._readLedgerList(value['factions']),
+      ..._readLedgerList(value['enemies']),
+      ..._readLedgerList(value['locations']),
+      ..._readLedgerList(value['companies']),
+      ..._readLedgerList(value['entities']),
+      ..._readLedgerList(value['notes']),
+    ];
+    return WorldStateLedger(facts: _mergeStringLists(const [], facts));
   }
 
   static List<String> _readLedgerList(Object? value) {
@@ -659,6 +581,7 @@ class ProviderConfig {
     required this.baseUrl,
     required this.apiKey,
     required this.model,
+    this.supportsVision = true,
     this.temperature = 0.8,
     this.topP = 1,
     this.maxTokens = 1200,
@@ -670,10 +593,15 @@ class ProviderConfig {
 
   static const defaultBaseUrl = 'https://api.aisz.mom/v1/chat/completions';
   static const defaultModel = 'gpt-5.5';
+  static const openAiBaseUrl = defaultBaseUrl;
+  static const openAiModel = defaultModel;
+  static const deepseekBaseUrl = 'https://api.deepseek.com/v1';
+  static const deepseekModel = 'deepseek-chat';
 
   final String baseUrl;
   final String apiKey;
   final String model;
+  final bool supportsVision;
   final double temperature;
   final double topP;
   final int maxTokens;
@@ -688,6 +616,7 @@ class ProviderConfig {
     String? baseUrl,
     String? apiKey,
     String? model,
+    bool? supportsVision,
     double? temperature,
     double? topP,
     int? maxTokens,
@@ -700,6 +629,7 @@ class ProviderConfig {
       baseUrl: baseUrl ?? this.baseUrl,
       apiKey: apiKey ?? this.apiKey,
       model: model ?? this.model,
+      supportsVision: supportsVision ?? this.supportsVision,
       temperature: temperature ?? this.temperature,
       topP: topP ?? this.topP,
       maxTokens: maxTokens ?? this.maxTokens,
@@ -716,6 +646,7 @@ class ProviderConfig {
       'baseUrl': baseUrl,
       'apiKey': apiKey,
       'model': model,
+      'supportsVision': supportsVision,
       'temperature': temperature,
       'topP': topP,
       'maxTokens': maxTokens,
@@ -731,6 +662,7 @@ class ProviderConfig {
       baseUrl: json['baseUrl'] as String? ?? defaultBaseUrl,
       apiKey: json['apiKey'] as String? ?? '',
       model: json['model'] as String? ?? defaultModel,
+      supportsVision: json['supportsVision'] as bool? ?? true,
       temperature: (json['temperature'] as num?)?.toDouble() ?? 0.8,
       topP: (json['topP'] as num?)?.toDouble() ?? 1,
       maxTokens: json['maxTokens'] as int? ?? 1200,

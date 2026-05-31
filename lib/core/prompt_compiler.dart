@@ -70,7 +70,7 @@ class PromptCompiler {
         if (world.currentScene.trim().isNotEmpty) '当前场景：${world.currentScene}',
         if (world.rules.isNotEmpty) '硬规则：${world.rules.join('；')}',
         if (world.stateLedger.hasData) '',
-        if (world.stateLedger.hasData) '# Structured World State',
+        if (world.stateLedger.hasData) '# World Fact Memory',
         if (world.stateLedger.hasData) ...world.stateLedger.toPromptLines(),
         '',
         '# Active Character Cards',

@@ -439,9 +439,14 @@ class _Composer extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _ComposerToolButton(
-                      tooltip: '添加图片',
+                      tooltip: controller.config.supportsVision
+                          ? '添加图片'
+                          : '当前模型不支持图片识别',
                       icon: const Icon(Icons.add_photo_alternate_outlined),
-                      onPressed: controller.isLoading ? null : onPickImage,
+                      onPressed:
+                          controller.isLoading || !controller.config.supportsVision
+                          ? null
+                          : onPickImage,
                     ),
                     const SizedBox(height: 4),
                     Builder(
@@ -741,16 +746,7 @@ class _WorldPanelState extends State<_WorldPanel> {
   late final TextEditingController _naturalBackground;
   late final TextEditingController _scene;
   late final TextEditingController _rules;
-  late final TextEditingController _ledgerAssets;
-  late final TextEditingController _ledgerForces;
-  late final TextEditingController _ledgerCasualties;
-  late final TextEditingController _ledgerTasks;
-  late final TextEditingController _ledgerFactions;
-  late final TextEditingController _ledgerEnemies;
-  late final TextEditingController _ledgerLocations;
-  late final TextEditingController _ledgerCompanies;
-  late final TextEditingController _ledgerEntities;
-  late final TextEditingController _ledgerNotes;
+  late final TextEditingController _worldFacts;
   final _generatePrompt = TextEditingController();
 
   @override
@@ -762,35 +758,8 @@ class _WorldPanelState extends State<_WorldPanel> {
     _naturalBackground = TextEditingController(text: world.narrativeBackground);
     _scene = TextEditingController(text: world.currentScene);
     _rules = TextEditingController(text: world.rules.join('\n'));
-    _ledgerAssets = TextEditingController(
-      text: world.stateLedger.assets.join('\n'),
-    );
-    _ledgerForces = TextEditingController(
-      text: world.stateLedger.forces.join('\n'),
-    );
-    _ledgerCasualties = TextEditingController(
-      text: world.stateLedger.casualties.join('\n'),
-    );
-    _ledgerTasks = TextEditingController(
-      text: world.stateLedger.tasks.join('\n'),
-    );
-    _ledgerFactions = TextEditingController(
-      text: world.stateLedger.factions.join('\n'),
-    );
-    _ledgerEnemies = TextEditingController(
-      text: world.stateLedger.enemies.join('\n'),
-    );
-    _ledgerLocations = TextEditingController(
-      text: world.stateLedger.locations.join('\n'),
-    );
-    _ledgerCompanies = TextEditingController(
-      text: world.stateLedger.companies.join('\n'),
-    );
-    _ledgerEntities = TextEditingController(
-      text: world.stateLedger.entities.join('\n'),
-    );
-    _ledgerNotes = TextEditingController(
-      text: world.stateLedger.notes.join('\n'),
+    _worldFacts = TextEditingController(
+      text: world.stateLedger.facts.join('\n'),
     );
   }
 
@@ -801,16 +770,7 @@ class _WorldPanelState extends State<_WorldPanel> {
     _naturalBackground.dispose();
     _scene.dispose();
     _rules.dispose();
-    _ledgerAssets.dispose();
-    _ledgerForces.dispose();
-    _ledgerCasualties.dispose();
-    _ledgerTasks.dispose();
-    _ledgerFactions.dispose();
-    _ledgerEnemies.dispose();
-    _ledgerLocations.dispose();
-    _ledgerCompanies.dispose();
-    _ledgerEntities.dispose();
-    _ledgerNotes.dispose();
+    _worldFacts.dispose();
     _generatePrompt.dispose();
     super.dispose();
   }
@@ -827,66 +787,17 @@ class _WorldPanelState extends State<_WorldPanel> {
                 decoration: const InputDecoration(labelText: '世界名称'),
               ),
               const SizedBox(height: 14),
-              Text('世界状态台账', style: Theme.of(context).textTheme.titleMedium),
+              Text('世界事实记忆', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
-              _LedgerField(
-                key: const ValueKey('world-ledger-assets-field'),
-                controller: _ledgerAssets,
-                label: '资产/持有物',
-              ),
-              const SizedBox(height: 8),
-              _LedgerField(
-                key: const ValueKey('world-ledger-forces-field'),
-                controller: _ledgerForces,
-                label: '兵力/人员',
-              ),
-              const SizedBox(height: 8),
-              _LedgerField(
-                key: const ValueKey('world-ledger-casualties-field'),
-                controller: _ledgerCasualties,
-                label: '阵亡/损失',
-              ),
-              const SizedBox(height: 8),
-              _LedgerField(
-                key: const ValueKey('world-ledger-tasks-field'),
-                controller: _ledgerTasks,
-                label: '任务/计划',
-              ),
-              const SizedBox(height: 8),
-              _LedgerField(
-                key: const ValueKey('world-ledger-factions-field'),
-                controller: _ledgerFactions,
-                label: '阵营/势力',
-              ),
-              const SizedBox(height: 8),
-              _LedgerField(
-                key: const ValueKey('world-ledger-enemies-field'),
-                controller: _ledgerEnemies,
-                label: '敌人/威胁',
-              ),
-              const SizedBox(height: 8),
-              _LedgerField(
-                key: const ValueKey('world-ledger-locations-field'),
-                controller: _ledgerLocations,
-                label: '地点',
-              ),
-              const SizedBox(height: 8),
-              _LedgerField(
-                key: const ValueKey('world-ledger-companies-field'),
-                controller: _ledgerCompanies,
-                label: '公司/组织',
-              ),
-              const SizedBox(height: 8),
-              _LedgerField(
-                key: const ValueKey('world-ledger-entities-field'),
-                controller: _ledgerEntities,
-                label: '实体/规则对象',
-              ),
-              const SizedBox(height: 8),
-              _LedgerField(
-                key: const ValueKey('world-ledger-notes-field'),
-                controller: _ledgerNotes,
-                label: '其他状态',
+              TextField(
+                key: const ValueKey('world-facts-field'),
+                controller: _worldFacts,
+                minLines: 3,
+                maxLines: 8,
+                decoration: const InputDecoration(
+                  labelText: '事实记忆，每行一条',
+                  hintText: '例如：死亡不可复活 / 北墙已损坏 / 黑塔债务尚未偿还',
+                ),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -979,7 +890,9 @@ class _WorldPanelState extends State<_WorldPanel> {
                         .map((line) => line.trim())
                         .where((line) => line.isNotEmpty)
                         .toList(),
-                    stateLedger: _readLedger(),
+                    stateLedger: WorldStateLedger(
+                      facts: _readLines(_worldFacts),
+                    ),
                   ),
                 );
               },
@@ -1000,32 +913,8 @@ class _WorldPanelState extends State<_WorldPanel> {
       _naturalBackground.text = world.narrativeBackground;
       _scene.text = world.currentScene;
       _rules.text = world.rules.join('\n');
-      _ledgerAssets.text = world.stateLedger.assets.join('\n');
-      _ledgerForces.text = world.stateLedger.forces.join('\n');
-      _ledgerCasualties.text = world.stateLedger.casualties.join('\n');
-      _ledgerTasks.text = world.stateLedger.tasks.join('\n');
-      _ledgerFactions.text = world.stateLedger.factions.join('\n');
-      _ledgerEnemies.text = world.stateLedger.enemies.join('\n');
-      _ledgerLocations.text = world.stateLedger.locations.join('\n');
-      _ledgerCompanies.text = world.stateLedger.companies.join('\n');
-      _ledgerEntities.text = world.stateLedger.entities.join('\n');
-      _ledgerNotes.text = world.stateLedger.notes.join('\n');
+      _worldFacts.text = world.stateLedger.facts.join('\n');
     });
-  }
-
-  WorldStateLedger _readLedger() {
-    return WorldStateLedger(
-      assets: _readLines(_ledgerAssets),
-      forces: _readLines(_ledgerForces),
-      casualties: _readLines(_ledgerCasualties),
-      tasks: _readLines(_ledgerTasks),
-      factions: _readLines(_ledgerFactions),
-      enemies: _readLines(_ledgerEnemies),
-      locations: _readLines(_ledgerLocations),
-      companies: _readLines(_ledgerCompanies),
-      entities: _readLines(_ledgerEntities),
-      notes: _readLines(_ledgerNotes),
-    );
   }
 
   List<String> _readLines(TextEditingController controller) {
@@ -1034,27 +923,6 @@ class _WorldPanelState extends State<_WorldPanel> {
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
         .toList();
-  }
-}
-
-class _LedgerField extends StatelessWidget {
-  const _LedgerField({
-    super.key,
-    required this.controller,
-    required this.label,
-  });
-
-  final TextEditingController controller;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      minLines: 1,
-      maxLines: 3,
-      decoration: InputDecoration(labelText: '$label，每行一条'),
-    );
   }
 }
 
@@ -1249,6 +1117,7 @@ class _CharactersPanelState extends State<_CharactersPanel> {
         ),
         const SizedBox(height: 8),
         FilledButton.icon(
+          key: const ValueKey('provider-save-button'),
           onPressed: () async {
             await controller.updateUserProfile(
               controller.userProfile.copyWith(
@@ -1432,6 +1301,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   late double _contextLimit;
   late double _summaryThreshold;
   late bool _stream;
+  late bool _supportsVision;
+  bool _showApiKey = false;
 
   @override
   void initState() {
@@ -1447,6 +1318,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     _contextLimit = config.contextMessageLimit.toDouble();
     _summaryThreshold = config.summaryThresholdTokens.toDouble();
     _stream = config.stream;
+    _supportsVision = config.supportsVision;
   }
 
   @override
@@ -1500,6 +1372,12 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           divisions: 18,
           onChanged: (v) => setState(() => _summaryThreshold = v),
         ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: _saveConfig,
+          icon: const Icon(Icons.save_outlined),
+          label: const Text('保存设置'),
+        ),
         ExpansionTile(
           key: const ValueKey('advanced-provider-settings'),
           tilePadding: EdgeInsets.zero,
@@ -1508,25 +1386,122 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           leading: const Icon(Icons.tune_outlined),
           title: const Text('高级参数'),
           children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  ActionChip(
+                    key: const ValueKey('provider-preset-openai'),
+                    avatar: const Icon(Icons.auto_awesome, size: 18),
+                    label: const Text('OpenAI 默认'),
+                    onPressed: () {
+                      setState(() {
+                        _baseUrl.text = ProviderConfig.openAiBaseUrl;
+                        _model.text = ProviderConfig.openAiModel;
+                        _summaryModel.text = 'gpt-5.4-mini';
+                        _supportsVision = true;
+                      });
+                    },
+                  ),
+                  ActionChip(
+                    key: const ValueKey('provider-preset-deepseek'),
+                    avatar: const Icon(Icons.notes_outlined, size: 18),
+                    label: const Text('Deepseek 文本'),
+                    onPressed: () {
+                      setState(() {
+                        _baseUrl.text = ProviderConfig.deepseekBaseUrl;
+                        _model.text = ProviderConfig.deepseekModel;
+                        _summaryModel.text = ProviderConfig.deepseekModel;
+                        _supportsVision = false;
+                      });
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonalIcon(
+                key: const ValueKey('provider-save-button'),
+                onPressed: _saveConfig,
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('保存设置'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              key: const ValueKey('provider-vision-switch'),
+              value: _supportsVision,
+              onChanged: (value) => setState(() => _supportsVision = value),
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('支持图片识别'),
+              subtitle: Text(
+                _supportsVision
+                    ? '上传图片会随请求发送给当前模型'
+                    : 'Deepseek 默认不支持图片识别',
+              ),
+            ),
+            const SizedBox(height: 8),
             TextField(
+              key: const ValueKey('provider-base-url-field'),
               controller: _baseUrl,
-              decoration: const InputDecoration(labelText: 'OPENAI_BASE_URL'),
+              keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.next,
+              minLines: 1,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'OPENAI_BASE_URL',
+                helperText: '完整请求地址',
+                isDense: true,
+              ),
             ),
             const SizedBox(height: 8),
             TextField(
+              key: const ValueKey('provider-api-key-field'),
               controller: _apiKey,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'OPENAI_API_KEY'),
+              obscureText: !_showApiKey,
+              enableSuggestions: false,
+              autocorrect: false,
+              textInputAction: TextInputAction.next,
+              minLines: 1,
+              maxLines: 1,
+              decoration: InputDecoration(
+                labelText: 'OPENAI_API_KEY',
+                helperText: _showApiKey ? '正在显示真实密钥' : '默认隐藏',
+                isDense: true,
+                suffixIcon: IconButton(
+                  tooltip: _showApiKey ? '隐藏 API Key' : '显示 API Key',
+                  onPressed: () => setState(() => _showApiKey = !_showApiKey),
+                  icon: Icon(
+                    _showApiKey
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 8),
             TextField(
+              key: const ValueKey('provider-model-field'),
               controller: _model,
-              decoration: const InputDecoration(labelText: '对话模型'),
+              decoration: const InputDecoration(
+                labelText: '对话模型',
+                isDense: true,
+              ),
             ),
             const SizedBox(height: 8),
             TextField(
+              key: const ValueKey('provider-summary-model-field'),
               controller: _summaryModel,
-              decoration: const InputDecoration(labelText: '总结模型'),
+              decoration: const InputDecoration(
+                labelText: '总结模型',
+                isDense: true,
+              ),
             ),
             const SizedBox(height: 8),
             _NumberSlider(
@@ -1551,26 +1526,29 @@ class _SettingsPanelState extends State<_SettingsPanel> {
         ),
         const SizedBox(height: 8),
         FilledButton.icon(
-          onPressed: () async {
-            await widget.controller.updateProviderConfig(
-              widget.controller.config.copyWith(
-                baseUrl: _baseUrl.text.trim(),
-                apiKey: _apiKey.text.trim(),
-                model: _model.text.trim(),
-                summaryModel: _summaryModel.text.trim(),
-                temperature: _temperature,
-                topP: _topP,
-                maxTokens: _maxTokens.round(),
-                contextMessageLimit: _contextLimit.round(),
-                summaryThresholdTokens: _summaryThreshold.round(),
-                stream: _stream,
-              ),
-            );
-          },
+          onPressed: _saveConfig,
           icon: const Icon(Icons.save_outlined),
           label: const Text('保存设置'),
         ),
       ],
+    );
+  }
+
+  Future<void> _saveConfig() async {
+    await widget.controller.updateProviderConfig(
+      widget.controller.config.copyWith(
+        baseUrl: _baseUrl.text.trim(),
+        apiKey: _apiKey.text.trim(),
+        model: _model.text.trim(),
+        supportsVision: _supportsVision,
+        summaryModel: _summaryModel.text.trim(),
+        temperature: _temperature,
+        topP: _topP,
+        maxTokens: _maxTokens.round(),
+        contextMessageLimit: _contextLimit.round(),
+        summaryThresholdTokens: _summaryThreshold.round(),
+        stream: _stream,
+      ),
     );
   }
 }

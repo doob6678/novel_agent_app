@@ -299,6 +299,86 @@ void main() {
     },
   );
 
+  testWidgets('advanced settings can reveal and hide the real api key', (
+    tester,
+  ) async {
+    final controller = buildController();
+    await controller.load();
+    await controller.updateProviderConfig(
+      controller.config.copyWith(apiKey: 'sk-real-secret-for-ui-test'),
+    );
+
+    await tester.pumpWidget(NovelAgentApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('对话设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('advanced-provider-settings')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('provider-api-key-field')));
+    await tester.ensureVisible(find.byTooltip('显示 API Key'));
+    await tester.pumpAndSettle();
+
+    TextField apiKeyField() =>
+        tester.widget(find.byKey(const ValueKey('provider-api-key-field')));
+
+    expect(apiKeyField().obscureText, isTrue);
+    expect(find.byTooltip('显示 API Key'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('显示 API Key'));
+    await tester.pumpAndSettle();
+
+    expect(apiKeyField().obscureText, isFalse);
+    expect(find.byTooltip('隐藏 API Key'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('隐藏 API Key'));
+    await tester.pumpAndSettle();
+
+    expect(apiKeyField().obscureText, isTrue);
+  });
+
+  testWidgets('advanced settings provide OpenAI and Deepseek presets', (
+    tester,
+  ) async {
+    final controller = buildController();
+    await controller.load();
+
+    await tester.pumpWidget(NovelAgentApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('对话设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('advanced-provider-settings')));
+    await tester.pumpAndSettle();
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('provider-preset-deepseek')),
+      find.byType(ListView).last,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('provider-preset-deepseek')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('provider-save-button')));
+    await tester.pumpAndSettle();
+    expect(controller.config.baseUrl, ProviderConfig.deepseekBaseUrl);
+    expect(controller.config.model, ProviderConfig.deepseekModel);
+    expect(controller.config.supportsVision, isFalse);
+
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('provider-preset-openai')),
+      find.byType(ListView).last,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('provider-preset-openai')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('provider-save-button')));
+    await tester.pumpAndSettle();
+    expect(controller.config.model, ProviderConfig.defaultModel);
+    expect(controller.config.supportsVision, isTrue);
+  });
+
   testWidgets(
     'tapping a message avatar opens a centered editable user dialog',
     (tester) async {
@@ -318,7 +398,7 @@ void main() {
     },
   );
 
-  testWidgets('world panel shows and saves structured state ledger', (
+  testWidgets('world panel shows and saves plain world fact memories', (
     tester,
   ) async {
     final controller = buildController();
@@ -326,11 +406,7 @@ void main() {
     await controller.updateWorld(
       controller.world.copyWith(
         stateLedger: const WorldStateLedger(
-          assets: ['银币120枚'],
-          forces: ['弓兵10名'],
-          casualties: ['阵亡2名'],
-          tasks: ['修复北墙'],
-          enemies: ['兽人斥候首领已死亡'],
+          facts: ['领地现有银币120枚。', '弓兵10名驻守北墙。', '兽人斥候首领已死亡。'],
         ),
       ),
     );
@@ -343,22 +419,20 @@ void main() {
     await tester.tap(find.text('世界观'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const ValueKey('world-ledger-assets-field')),
-      findsOneWidget,
-    );
-    expect(find.text('银币120枚'), findsOneWidget);
-    expect(find.text('弓兵10名'), findsOneWidget);
-    expect(find.text('阵亡2名'), findsOneWidget);
+    expect(find.byKey(const ValueKey('world-facts-field')), findsOneWidget);
+    expect(find.text('世界事实记忆'), findsOneWidget);
+    expect(find.textContaining('领地现有银币120枚。'), findsOneWidget);
+    expect(find.textContaining('弓兵10名驻守北墙。'), findsOneWidget);
+    expect(find.textContaining('兽人斥候首领已死亡。'), findsOneWidget);
 
     await tester.enterText(
-      find.byKey(const ValueKey('world-ledger-assets-field')),
-      '银币200枚\n煤晶5块',
+      find.byKey(const ValueKey('world-facts-field')),
+      '领地现有银币200枚。\n煤晶还剩5块。',
     );
     await tester.tap(find.byKey(const ValueKey('world-save-button')));
     await tester.pumpAndSettle();
 
-    expect(controller.world.stateLedger.assets, ['银币200枚', '煤晶5块']);
+    expect(controller.world.stateLedger.facts, ['领地现有银币200枚。', '煤晶还剩5块。']);
   });
 
   testWidgets('character dialog can authorize visible memories', (

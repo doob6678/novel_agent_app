@@ -57,7 +57,7 @@ void main() {
   );
 
   test(
-    'compression updates world background, user state, assets, and character status',
+    'compression updates world background, world facts, user state, and character status',
     () async {
       final repository = FakeNovelAgentRepository();
       final digest = jsonEncode({
@@ -120,11 +120,11 @@ void main() {
       expect(controller.userProfile.background, contains('外城巡逻队'));
       expect(controller.characters.single.status, contains('黑塔线索'));
       expect(controller.memories.last.text, contains('用户获得三枚银币'));
-      expect(controller.world.stateLedger.assets, contains('银币120枚'));
-      expect(controller.world.stateLedger.forces, contains('弓兵10名'));
-      expect(controller.world.stateLedger.casualties, contains('阵亡2名'));
-      expect(controller.world.stateLedger.tasks, contains('调查黑塔债务'));
-      expect(controller.world.stateLedger.enemies, contains('灰牙兽人首领死亡'));
+      expect(controller.world.stateLedger.facts, contains('银币120枚'));
+      expect(controller.world.stateLedger.facts, contains('弓兵10名'));
+      expect(controller.world.stateLedger.facts, contains('阵亡2名'));
+      expect(controller.world.stateLedger.facts, contains('调查黑塔债务'));
+      expect(controller.world.stateLedger.facts, contains('灰牙兽人首领死亡'));
     },
   );
 

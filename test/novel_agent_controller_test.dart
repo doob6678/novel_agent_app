@@ -300,11 +300,11 @@ void main() {
 
       expect(controller.world.title, '边境领主');
       expect(controller.world.rules, contains('阵亡士兵不可复活'));
-      expect(controller.world.stateLedger.assets, contains('银币120枚'));
-      expect(controller.world.stateLedger.forces, contains('弓兵10名'));
-      expect(controller.world.stateLedger.casualties, contains('阵亡2名'));
-      expect(controller.world.stateLedger.tasks, contains('修复北墙'));
-      expect(controller.world.stateLedger.enemies, contains('兽人斥候首领已死亡'));
+      expect(controller.world.stateLedger.facts, contains('银币120枚'));
+      expect(controller.world.stateLedger.facts, contains('弓兵10名'));
+      expect(controller.world.stateLedger.facts, contains('阵亡2名'));
+      expect(controller.world.stateLedger.facts, contains('修复北墙'));
+      expect(controller.world.stateLedger.facts, contains('兽人斥候首领已死亡'));
       expect(controller.userProfile.assets, contains('弓兵10名'));
       expect(
         controller.characters.any((character) => character.name == '艾琳'),

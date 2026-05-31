@@ -112,6 +112,10 @@ class OpenAiChatClient {
     required PromptPack pack,
     required bool stream,
   }) {
+    if (!config.supportsVision &&
+        pack.messages.any((message) => message.imagePaths.isNotEmpty)) {
+      throw const OpenAiChatException('当前模型配置不支持图片识别，请切换到支持视觉的模型或关闭图片。');
+    }
     return {
       'model': config.model,
       'temperature': config.temperature,
