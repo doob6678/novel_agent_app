@@ -19,7 +19,7 @@ class ChatShellSkeletonScaffold extends StatelessWidget {
           onPressed: null,
           icon: Icon(Icons.menu),
         ),
-        title: const Text('Novel Agent'),
+        title: const Text('Astra'),
       ),
       body: Column(
         children: [

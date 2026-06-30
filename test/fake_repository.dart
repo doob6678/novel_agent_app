@@ -76,6 +76,18 @@ class FakeNovelAgentRepository implements NovelAgentRepository {
   }
 
   @override
+  Future<void> deleteConversationMessages(
+    String sandboxId,
+    String conversationId,
+  ) async {
+    conversationMessages.remove(_conversationKey(sandboxId, conversationId));
+    if (sandboxId == Sandbox.defaultSandboxId &&
+        conversationId == Conversation.defaultConversationId) {
+      messages = const [];
+    }
+  }
+
+  @override
   Future<PendingGeneration?> loadPendingGeneration() async => pendingGeneration;
 
   @override

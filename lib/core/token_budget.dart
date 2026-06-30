@@ -26,6 +26,17 @@ class TokenEstimator {
     return ChatUsage(promptTokens: promptTokens, totalTokens: promptTokens, estimated: true);
   }
 
+  static ChatUsage estimatePromptPack(PromptPack pack) {
+    final systemTokens = estimateText(pack.systemPrompt) + 4;
+    final messageTokens = estimateMessages(pack.messages).promptTokens;
+    final promptTokens = systemTokens + messageTokens;
+    return ChatUsage(
+      promptTokens: promptTokens,
+      totalTokens: promptTokens,
+      estimated: true,
+    );
+  }
+
   static int estimateText(String text) {
     var ascii = 0;
     var nonAscii = 0;

@@ -14,6 +14,9 @@ void main() {
         expect(body['stream'], true);
         expect(body['stream_options'], {'include_usage': true});
         final stream = Stream<List<int>>.fromIterable([
+          utf8.encode(
+            'data: {"choices":[{"delta":{"reasoning_content":"先检查设定。"}}]}\n\n',
+          ),
           utf8.encode('data: {"choices":[{"delta":{"content":"黑塔"}}]}\n\n'),
           utf8.encode('data: {"choices":[{"delta":{"content":"开启。"}}]}\n\n'),
           utf8.encode('data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":15}}\n\n'),
@@ -39,6 +42,13 @@ void main() {
         .toList();
 
     expect(events.where((event) => event.delta.isNotEmpty).map((event) => event.delta).join(), '黑塔开启。');
+    expect(
+      events
+          .where((event) => event.reasoningDelta.isNotEmpty)
+          .map((event) => event.reasoningDelta)
+          .join(),
+      '先检查设定。',
+    );
     expect(events.where((event) => event.usage != null).single.usage?.totalTokens, 15);
     expect(events.last.isDone, true);
   });

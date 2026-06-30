@@ -16,6 +16,10 @@ abstract class NovelAgentRepository {
     String conversationId,
     List<ChatMessage> value,
   );
+  Future<void> deleteConversationMessages(
+    String sandboxId,
+    String conversationId,
+  );
   Future<PendingGeneration?> loadPendingGeneration();
   Future<void> savePendingGeneration(PendingGeneration? value);
   Future<ProviderConfig?> loadProviderConfig();
@@ -197,6 +201,20 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
     }
   }
 
+  @override
+  Future<void> deleteConversationMessages(
+    String sandboxId,
+    String conversationId,
+  ) async {
+    await _deleteConversationValue(
+      _conversationMessagesKey(sandboxId, conversationId),
+    );
+    if (sandboxId == Sandbox.defaultSandboxId &&
+        conversationId == Conversation.defaultConversationId) {
+      await _box.delete(messagesKey);
+    }
+  }
+
   Future<dynamic> _loadConversationValue(String key) async {
     final conversationBox = _conversationBox;
     if (conversationBox != null) {
@@ -212,6 +230,16 @@ class HiveNovelAgentRepository implements NovelAgentRepository {
       return;
     }
     await _box.put(key, value);
+  }
+
+  Future<void> _deleteConversationValue(String key) async {
+    final conversationBox = _conversationBox;
+    if (conversationBox != null) {
+      await conversationBox.delete(key);
+      await _box.delete(key);
+      return;
+    }
+    await _box.delete(key);
   }
 
   Future<void> _migrateConversationMessagesOutOfMetadataBox() async {

@@ -34,6 +34,9 @@ migrate_working_dir/
 /dist/
 /coverage/
 
+# Local provider/API configuration.
+配置文件.txt
+
 # Symbolication related
 app.*.symbols
 

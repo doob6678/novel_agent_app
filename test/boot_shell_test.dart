@@ -8,7 +8,7 @@ void main() {
     (tester) async {
       await tester.pumpWidget(const FastBootApp());
 
-      expect(find.text('Novel Agent'), findsOneWidget);
+      expect(find.text('Astra'), findsOneWidget);
       expect(find.byIcon(Icons.menu), findsOneWidget);
       expect(find.byKey(const ValueKey('boot-chat-skeleton')), findsOneWidget);
       expect(

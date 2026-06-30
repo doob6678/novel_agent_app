@@ -158,8 +158,14 @@ void main() {
       }
       record(
         '20 rounds produced persisted history',
-        repository.sandboxes.single.conversations.single.messages.length >= 40,
-        repository.sandboxes.single.conversations.single.messages.length,
+        repository.sandboxes.single.conversations.fold<int>(
+              0,
+              (sum, conversation) => sum + conversation.messages.length,
+            ) >=
+            40,
+        repository.sandboxes.single.conversations
+            .map((conversation) => conversation.messages.length)
+            .toList(),
       );
 
       if (File(imagePath).existsSync()) {

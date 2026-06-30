@@ -23,27 +23,38 @@ class NovelAgentBootstrapShell extends StatefulWidget {
 class _NovelAgentBootstrapShellState extends State<NovelAgentBootstrapShell>
     with WidgetsBindingObserver {
   late final Future<NovelAgentController> _controllerFuture;
+  late final Future<void> _bootstrapFuture;
   NovelAgentController? _controller;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _controllerFuture =
-        NovelAgentBootstrap.createController(loadImmediately: false)
-          ..then((controller) {
-            _controller = controller;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!mounted) {
-                return;
-              }
-              unawaited(() async {
-                await controller.load(hydrateMessages: false);
-                await controller.hydrateActiveConversationMessages();
-                await controller.recoverInterruptedGeneration();
-              }());
-            });
-          });
+    final controllerCompleter = Completer<NovelAgentController>();
+    _controllerFuture = controllerCompleter.future;
+    _bootstrapFuture = Future<void>(() async {
+      await WidgetsBinding.instance.endOfFrame;
+      final controller = await NovelAgentBootstrap.createController(
+        loadImmediately: false,
+      );
+      if (!mounted) {
+        return;
+      }
+      _controller = controller;
+      controllerCompleter.complete(controller);
+      unawaited(() async {
+        await controller.load(hydrateMessages: false);
+        await controller.hydrateActiveConversationMessages();
+        await controller.recoverInterruptedGeneration();
+      }());
+    });
+    unawaited(
+      _bootstrapFuture.catchError((error, stackTrace) {
+        if (!controllerCompleter.isCompleted) {
+          controllerCompleter.completeError(error, stackTrace);
+        }
+      }),
+    );
   }
 
   @override
